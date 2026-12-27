@@ -110,6 +110,15 @@ const getStudentTotalTuitionEur = (student) => {
   return main + secondary;
 };
 
+const normalizePersonName = (value = '') =>
+  value
+    .toString()
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+
 const INITIAL_STUDENTS = [
   {
     id: 'stu-1',
@@ -2345,15 +2354,23 @@ function AcademiaGMCApp() {
                 </select>
                 {newStudentForm.dependencyType === 'Dependiente' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    <input
-                      type="text"
-                      placeholder="Nombre del Tutor / Representante"
-                      value={newStudentForm.tutorName || ''}
-                      onChange={(e) =>
-                        setNewStudentForm({ ...newStudentForm, tutorName: e.target.value })
-                      }
-                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
+                    <div className="space-y-1">
+                      <input
+                        type="text"
+                        list="tutor-suggestions-new"
+                        placeholder="Nombre del Tutor / Representante"
+                        value={newStudentForm.tutorName || ''}
+                        onChange={(e) =>
+                          setNewStudentForm({ ...newStudentForm, tutorName: e.target.value })
+                        }
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                      <datalist id="tutor-suggestions-new">
+                        {students.map((st) => (
+                          <option key={st.id} value={st.name} />
+                        ))}
+                      </datalist>
+                    </div>
                     <input
                       type="text"
                       placeholder="Teléfono del Tutor"
@@ -2519,15 +2536,25 @@ function AcademiaGMCApp() {
                 </select>
                 {editingStudent.dependencyType === 'Dependiente' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    <input
-                      type="text"
-                      placeholder="Nombre del Tutor / Representante"
-                      value={editingStudent.tutorName || ''}
-                      onChange={(e) =>
-                        setEditingStudent({ ...editingStudent, tutorName: e.target.value })
-                      }
-                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
+                    <div className="space-y-1">
+                      <input
+                        type="text"
+                        list="tutor-suggestions-edit"
+                        placeholder="Nombre del Tutor / Representante"
+                        value={editingStudent.tutorName || ''}
+                        onChange={(e) =>
+                          setEditingStudent({ ...editingStudent, tutorName: e.target.value })
+                        }
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                      <datalist id="tutor-suggestions-edit">
+                        {students
+                          .filter((st) => st.id !== editingStudent.id)
+                          .map((st) => (
+                            <option key={st.id} value={st.name} />
+                          ))}
+                      </datalist>
+                    </div>
                     <input
                       type="text"
                       placeholder="Teléfono del Tutor"
@@ -2584,7 +2611,7 @@ function AcademiaGMCApp() {
           (st) =>
             st.dependencyType === 'Dependiente' &&
             st.tutorName &&
-            st.tutorName.trim().toLowerCase() === current.name.trim().toLowerCase()
+            normalizePersonName(st.tutorName) === normalizePersonName(current.name)
         );
         const studentSlots = schedules.filter((sc) => sc.studentIds?.includes(current.id));
 
