@@ -319,7 +319,9 @@ const STAFF_SESSIONS = [
     panel: 'gabriel',
     accessLevel: 'owner',
     staffAttendanceId: null,
-    coachName: null
+    coachName: null,
+    username: 'gabriel.dueno',
+    pin: '1001'
   },
   {
     id: 'judith',
@@ -329,7 +331,9 @@ const STAFF_SESSIONS = [
     panel: 'judith',
     accessLevel: 'admin',
     staffAttendanceId: null,
-    coachName: null
+    coachName: null,
+    username: 'judith',
+    pin: '2002'
   },
   {
     id: 'margaret',
@@ -339,7 +343,9 @@ const STAFF_SESSIONS = [
     panel: 'margaret',
     accessLevel: 'coordinator',
     staffAttendanceId: 'stf-1',
-    coachName: null
+    coachName: null,
+    username: 'margaret',
+    pin: '3003'
   },
   {
     id: 'director',
@@ -349,7 +355,9 @@ const STAFF_SESSIONS = [
     panel: 'gabriel',
     accessLevel: 'director',
     staffAttendanceId: null,
-    coachName: null
+    coachName: null,
+    username: 'gabriel.director',
+    pin: '4004'
   },
   {
     id: 'hector',
@@ -359,7 +367,9 @@ const STAFF_SESSIONS = [
     panel: 'coach',
     accessLevel: 'coach',
     staffAttendanceId: 'stf-2',
-    coachName: 'Hector Miranda'
+    coachName: 'Hector Miranda',
+    username: 'hector',
+    pin: '5005'
   },
   {
     id: 'rafael',
@@ -369,7 +379,9 @@ const STAFF_SESSIONS = [
     panel: 'coach',
     accessLevel: 'coach',
     staffAttendanceId: 'stf-3',
-    coachName: 'Rafael Fuenmayor'
+    coachName: 'Rafael Fuenmayor',
+    username: 'rafael',
+    pin: '6006'
   }
 ];
 
@@ -454,7 +466,10 @@ const HOURS = ['08:00 AM', '09:00 AM', '10:00 AM', '03:00 PM', '04:00 PM', '05:0
 // COMPONENTE PRINCIPAL
 // ==========================================
 function App() {
-  const [sessionId, setSessionId] = useState('owner');
+  const [sessionId, setSessionId] = useState(null);
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPin, setLoginPin] = useState('');
+  const [loginError, setLoginError] = useState('');
   const currentSession = STAFF_SESSIONS.find((s) => s.id === sessionId) || STAFF_SESSIONS[0];
   const role = currentSession.panel;
   const activeCoach = currentSession.coachName || 'Hector Miranda';
@@ -1503,6 +1518,115 @@ function App() {
     return rec && !rec.reviewed && (rec.lates > 0 || rec.absences > 0);
   });
 
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const userFound = STAFF_SESSIONS.find(
+      (s) =>
+        s.username.toLowerCase() === loginUsername.trim().toLowerCase() &&
+        s.pin === loginPin.trim()
+    );
+    if (!userFound) {
+      setLoginError('Usuario o PIN incorrecto. Verifica tus credenciales.');
+      return;
+    }
+    setLoginError('');
+    setSessionId(userFound.id);
+    setLoginPin('');
+    addAudit(userFound.name, `Inició sesión como ${userFound.roleTitle}`);
+    notify(`Bienvenido(a), ${userFound.name}`);
+  };
+
+  const handleLogout = () => {
+    if (sessionId) {
+      addAudit(currentSession.name, `Cerró sesión (${currentSession.roleTitle})`);
+    }
+    setSessionId(null);
+    setLoginUsername('');
+    setLoginPin('');
+    setLoginError('');
+  };
+
+  if (!sessionId) {
+    return (
+      <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border-2 border-[#fbbf24] p-6 space-y-5">
+          <div className="text-center space-y-2">
+            <img
+              src="https://drive.google.com/thumbnail?id=1q1uPBXqyRYvMPDw1oqGwKdjRzDHkMrfl&sz=w400"
+              alt="Logo Academia de Tenis GMC"
+              className="w-20 h-20 mx-auto rounded-2xl object-contain bg-white p-1 border-2 border-[#fbbf24] shadow"
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+            />
+            <h1 className="text-xl font-extrabold text-[#0f172a]">Academia de Tenis GMC</h1>
+            <p className="text-xs text-slate-500">Acceso individual del personal • Ingresa tu usuario y PIN</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <label className="font-bold text-slate-700 block">Usuario</label>
+              <input
+                type="text"
+                placeholder="Ej. judith, margaret, hector, rafael..."
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                className="w-full p-3 rounded-xl border border-slate-300 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-bold text-slate-700 block">PIN de acceso</label>
+              <input
+                type="password"
+                inputMode="numeric"
+                placeholder="••••"
+                value={loginPin}
+                onChange={(e) => setLoginPin(e.target.value)}
+                className="w-full p-3 rounded-xl border border-slate-300 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
+                required
+              />
+            </div>
+            {loginError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold text-xs">
+                {loginError}
+              </div>
+            )}
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm cursor-pointer hover:opacity-95 transition"
+            >
+              Ingresar al Sistema
+            </button>
+          </form>
+
+          <div className="pt-3 border-t border-slate-200 space-y-2">
+            <p className="text-[11px] font-bold text-slate-500 text-center">
+              Usuarios del equipo (pruebas):
+            </p>
+            <div className="grid grid-cols-1 gap-1.5 text-[11px]">
+              {STAFF_SESSIONS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setLoginUsername(s.username);
+                    setLoginPin(s.pin);
+                    setLoginError('');
+                  }}
+                  className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 text-slate-700 cursor-pointer"
+                >
+                  <span className="font-semibold">{s.label}</span>
+                  <span className="text-slate-500 font-mono">
+                    {s.username} / {s.pin}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 pb-12">
       {/* Header Principal Azul Marino + Dorado */}
@@ -1539,21 +1663,18 @@ function App() {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {STAFF_SESSIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setSessionId(s.id)}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition ${
-                  sessionId === s.id
-                    ? 'bg-[#fbbf24] text-[#0f172a]'
-                    : 'bg-slate-800 text-white hover:bg-slate-700'
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <div className="text-xs font-extrabold text-[#fbbf24]">{currentSession.name}</div>
+              <div className="text-[10px] text-slate-300">{currentSession.roleTitle}</div>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-800 text-white hover:bg-rose-600 flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Cerrar sesión
+            </button>
           </div>
         </div>
       </header>
