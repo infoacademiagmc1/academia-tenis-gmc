@@ -388,6 +388,11 @@ function AcademiaGMCApp() {
       return;
     }
     setCurrentSession(found);
+    if (found.role === 'Coordinadora' || found.role === 'Director') {
+      setActiveTab('schedules');
+    } else {
+      setActiveTab('students');
+    }
     setLoginError('');
     setLoginPin('');
     notify(`Bienvenido/a, ${found.name} (${found.role})`);
@@ -511,8 +516,10 @@ function AcademiaGMCApp() {
     setStudents(nextStudents);
     setSchedules(nextSchedules);
     syncToCloud({ students: nextStudents, schedules: nextSchedules });
-    if (target) addAudit(currentSession.name, `Eliminó alumno: ${target.name}`);
-    notify('Alumno eliminado');
+    if (target) {
+      addAudit(currentSession.name, `Eliminó alumno: ${target.name}`);
+    }
+    notify('Tenista eliminado');
   };
 
   const handleToggleTuition = (studentId) => {
@@ -521,24 +528,43 @@ function AcademiaGMCApp() {
     );
     setStudents(nextStudents);
     syncToCloud({ students: nextStudents });
-    notify('Estado de mensualidad actualizado');
+    const target = nextStudents.find((s) => s.id === studentId);
+    if (target) {
+      addAudit(
+        currentSession.name,
+        `Marcó mensualidad de ${target.name} como ${target.tuitionPaid ? 'Pagada' : 'Pendiente'}`
+      );
+      notify(`${target.name}: ${target.tuitionPaid ? 'Pagada' : 'Pendiente'}`);
+    }
   };
 
   const handleAddSchedule = (e) => {
     e.preventDefault();
+    if (!canManageSchedules) {
+      notify('No tienes permiso para crear horarios', true);
+      return;
+    }
     const created = {
       id: `sch-${Date.now()}`,
-      ...newSchedule,
+      day: newSchedule.day,
+      time: newSchedule.time.trim() || '04:00 PM',
+      campus: newSchedule.campus,
+      planType: newSchedule.planType,
+      coach: newSchedule.coach,
       studentIds: []
     };
-    const nextSchedules = [...schedules, created];
+    const nextSchedules = [created, ...schedules];
     setSchedules(nextSchedules);
     syncToCloud({ schedules: nextSchedules });
-    addAudit(currentSession.name, `Creó bloque de horario ${created.day} ${created.time}`);
-    notify('Bloque de horario creado');
+    addAudit(currentSession.name, `Creó horario ${created.day} ${created.time} (${created.campus})`);
+    notify('Bloque de horario agregado');
   };
 
   const handleToggleStudentInSchedule = (scheduleId, studentId) => {
+    if (!canManageSchedules) {
+      notify('Solo Coordinadora, Director o Dueño pueden modificar horarios', true);
+      return;
+    }
     const nextSchedules = schedules.map((sch) => {
       if (sch.id !== scheduleId) return sch;
       const exists = sch.studentIds.includes(studentId);
@@ -553,88 +579,73 @@ function AcademiaGMCApp() {
     syncToCloud({ schedules: nextSchedules });
   };
 
-  const handleAddProduct = (e) => {
-    e.preventDefault();
-    if (!newProduct.name.trim()) return;
-    const item = {
-      id: `inv-${Date.now()}`,
-      name: newProduct.name.trim(),
-      category: newProduct.category,
-      priceUsd: Math.max(0, parseFloat(newProduct.priceUsd) || 0),
-      stock: Math.max(0, parseInt(newProduct.stock, 10) || 0)
-    };
-    const next = [item, ...inventory];
-    setInventory(next);
-    syncToCloud({ inventory: next });
-    addAudit(currentSession.name, `Agregó producto a tienda: ${item.name}`);
-    setNewProduct({ name: '', category: 'Bebidas', priceUsd: '', stock: '' });
-    notify('Producto agregado al inventario');
-  };
-
-  const handleAdjustStock = (id, delta) => {
-    const next = inventory.map((item) =>
-      item.id === id ? { ...item, stock: Math.max(0, item.stock + delta) } : item
-    );
-    setInventory(next);
-    syncToCloud({ inventory: next });
-  };
-
   const handleAddExpense = (e) => {
     e.preventDefault();
-    if (!newExpense.concept.trim()) return;
-    const item = {
+    const amount = parseFloat(newExpense.amountUsd);
+    if (!newExpense.concept.trim() || isNaN(amount) || amount <= 0) {
+      notify('Completa el concepto y un monto válido', true);
+      return;
+    }
+    const created = {
       id: `exp-${Date.now()}`,
       concept: newExpense.concept.trim(),
       campus: newExpense.campus,
-      amountUsd: Math.max(0, parseFloat(newExpense.amountUsd) || 0),
+      amountUsd: amount,
       date: new Date().toISOString().slice(0, 10)
     };
-    const next = [item, ...expenses];
-    setExpenses(next);
-    syncToCloud({ expenses: next });
-    addAudit(currentSession.name, `Registró gasto: ${item.concept} ($${item.amountUsd})`);
-    setNewExpense({ concept: '', campus: 'Sede Parque El Retiro', amountUsd: '' });
+    const nextExpenses = [created, ...expenses];
+    setExpenses(nextExpenses);
+    syncToCloud({ expenses: nextExpenses });
+    addAudit(currentSession.name, `Registró gasto $${amount.toFixed(2)}: ${created.concept}`);
+    setNewExpense({ concept: '', campus: newExpense.campus, amountUsd: '' });
     notify('Gasto registrado');
   };
 
   const handleAddLead = (e) => {
     e.preventDefault();
-    if (!newLead.name.trim()) return;
-    const item = {
+    if (!newLead.name.trim()) {
+      notify('Escribe el nombre del interesado', true);
+      return;
+    }
+    const created = {
       id: `lead-${Date.now()}`,
       name: newLead.name.trim(),
       phone: newLead.phone.trim(),
       interest: newLead.interest,
-      status: newLead.status
+      status: newLead.status || 'Por contactar'
     };
-    const next = [item, ...leads];
-    setLeads(next);
-    syncToCloud({ leads: next });
-    addAudit(currentSession.name, `Agregó interesado: ${item.name}`);
+    const nextLeads = [created, ...leads];
+    setLeads(nextLeads);
+    syncToCloud({ leads: nextLeads });
+    addAudit(currentSession.name, `Agregó interesado: ${created.name}`);
     setNewLead({ name: '', phone: '', interest: 'Tenis', status: 'Por contactar' });
-    notify('Interesado registrado');
+    notify('Interesado agregado');
   };
 
   const handleAddStaffAttendance = (e) => {
     e.preventDefault();
-    const item = { id: `att-${Date.now()}`, ...newAttendance };
-    const next = [item, ...staffAttendance];
-    setStaffAttendance(next);
-    syncToCloud({ staffAttendance: next });
-    addAudit(currentSession.name, `Asistencia staff: ${item.staffName} (${item.status})`);
-    setNewAttendance({ ...newAttendance, note: '' });
-    notify('Asistencia del staff registrada');
+    const created = {
+      id: `att-${Date.now()}`,
+      staffName: newAttendance.staffName,
+      date: newAttendance.date || new Date().toISOString().slice(0, 10),
+      status: newAttendance.status,
+      note: newAttendance.note.trim()
+    };
+    const nextAttendance = [created, ...staffAttendance];
+    setStaffAttendance(nextAttendance);
+    syncToCloud({ staffAttendance: nextAttendance });
+    addAudit(
+      currentSession.name,
+      `Registró asistencia de ${created.staffName}: ${created.status}`
+    );
+    setNewAttendance((prev) => ({ ...prev, note: '' }));
+    notify('Asistencia registrada');
   };
 
-  const handleSaveRates = () => {
-    const eRate = Math.max(0.01, parseFloat(eurRate) || 65.5);
-    const uRate = Math.max(0.01, parseFloat(usdRate) || 58.2);
-    setEurRate(eRate);
-    setUsdRate(uRate);
-    syncToCloud({ eurRate: eRate, usdRate: uRate });
-    addAudit(currentSession.name, `Actualizó tasas: EUR ${eRate} / USD ${uRate}`);
-    notify('Tasas actualizadas');
-  };
+  const canManageSchedules =
+    currentSession &&
+    ['Coordinadora', 'Director', 'Dueño'].includes(currentSession.role);
+
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((s) => {
@@ -989,59 +1000,65 @@ function AcademiaGMCApp() {
         {/* Pestaña Horarios y Grupos */}
         {activeTab === 'schedules' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <form onSubmit={handleAddSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
-              <select
-                value={newSchedule.day}
-                onChange={(e) => setNewSchedule({ ...newSchedule, day: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                {DAYS_OF_WEEK.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Hora (ej. 04:00 PM)"
-                value={newSchedule.time}
-                onChange={(e) => setNewSchedule({ ...newSchedule, time: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <select
-                value={newSchedule.campus}
-                onChange={(e) => setNewSchedule({ ...newSchedule, campus: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
-                <option value="La Casona">La Casona</option>
-              </select>
-              <select
-                value={newSchedule.planType}
-                onChange={(e) => setNewSchedule({ ...newSchedule, planType: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Grupo de 6">Grupo de 6</option>
-                <option value="Grupo de 4">Grupo de 4</option>
-                <option value="Pareja (2 personas)">Pareja (2 personas)</option>
-                <option value="Individual">Individual</option>
-              </select>
-              <select
-                value={newSchedule.coach}
-                onChange={(e) => setNewSchedule({ ...newSchedule, coach: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Hector Miranda">Hector Miranda</option>
-                <option value="Rafael Fuenmayor">Rafael Fuenmayor</option>
-                <option value="Gabriel Miranda">Gabriel Miranda</option>
-              </select>
-              <button
-                type="submit"
-                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-              >
-                + Bloque
-              </button>
-            </form>
+            {canManageSchedules ? (
+              <form onSubmit={handleAddSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+                <select
+                  value={newSchedule.day}
+                  onChange={(e) => setNewSchedule({ ...newSchedule, day: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  {DAYS_OF_WEEK.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Hora (ej. 04:00 PM)"
+                  value={newSchedule.time}
+                  onChange={(e) => setNewSchedule({ ...newSchedule, time: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300"
+                />
+                <select
+                  value={newSchedule.campus}
+                  onChange={(e) => setNewSchedule({ ...newSchedule, campus: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
+                  <option value="La Casona">La Casona</option>
+                </select>
+                <select
+                  value={newSchedule.planType}
+                  onChange={(e) => setNewSchedule({ ...newSchedule, planType: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="Grupo de 6">Grupo de 6</option>
+                  <option value="Grupo de 4">Grupo de 4</option>
+                  <option value="Pareja (2 personas)">Pareja (2 personas)</option>
+                  <option value="Individual">Individual</option>
+                </select>
+                <select
+                  value={newSchedule.coach}
+                  onChange={(e) => setNewSchedule({ ...newSchedule, coach: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="Hector Miranda">Hector Miranda</option>
+                  <option value="Rafael Fuenmayor">Rafael Fuenmayor</option>
+                  <option value="Gabriel Miranda">Gabriel Miranda</option>
+                </select>
+                <button
+                  type="submit"
+                  className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                >
+                  + Bloque
+                </button>
+              </form>
+            ) : (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                Vista de solo lectura. Solo la <strong>Coordinadora</strong>, el <strong>Director</strong> y el <strong>Dueño</strong> pueden crear bloques y asignar tenistas a los horarios.
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {schedules.map((sch) => (
@@ -1062,175 +1079,47 @@ function AcademiaGMCApp() {
 
                   <div className="space-y-1.5">
                     <div className="font-semibold text-slate-600 text-[11px]">
-                      Asignar tenistas a este horario:
+                      {canManageSchedules
+                        ? 'Asignar o quitar tenistas en este horario:'
+                        : 'Tenistas asignados:'}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {students.map((st) => {
-                        const isIn = sch.studentIds.includes(st.id);
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => handleToggleStudentInSchedule(sch.id, st.id)}
-                            className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition ${
-                              isIn
-                                ? 'bg-[#0f172a] text-[#fbbf24]'
-                                : 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {isIn ? '✓ ' : '+ '}
-                            {st.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Pestaña Tarifario y Tasas */}
-        {activeTab === 'rates' && (
-          <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-[#0f172a]" />
-                <h2 className="font-bold text-sm text-[#0f172a]">Doble Tasa Oficial (EUR / USD)</h2>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Tasa EUR (Bs.)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={eurRate}
-                    onChange={(e) => setEurRate(parseFloat(e.target.value) || 0)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Tasa USD (Bs.)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={usdRate}
-                    onChange={(e) => setUsdRate(parseFloat(e.target.value) || 0)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    onClick={handleSaveRates}
-                    className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                  >
-                    Guardar Tasas
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 overflow-x-auto">
-              <h2 className="font-bold text-sm text-[#0f172a] mb-3">
-                Tarifario de Referencia (€ / mes según días por semana)
-              </h2>
-              <table className="w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#0f172a] text-[#fbbf24]">
-                    <th className="p-2.5 rounded-tl-xl">Plan</th>
-                    <th className="p-2.5">1 día</th>
-                    <th className="p-2.5">2 días</th>
-                    <th className="p-2.5">3 días</th>
-                    <th className="p-2.5">4 días</th>
-                    <th className="p-2.5 rounded-tr-xl">5 días</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(planRatesEur).map(([planName, daysMap]) => (
-                    <tr key={planName} className="border-b border-slate-100">
-                      <td className="p-2.5 font-bold text-slate-900">{planName}</td>
-                      {[1, 2, 3, 4, 5].map((d) => (
-                        <td key={d} className="p-2.5 font-semibold text-slate-700">
-                          €{daysMap[d]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Pestaña Tienda / Inventario */}
-        {activeTab === 'store' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <form onSubmit={handleAddProduct} className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-              <input
-                type="text"
-                placeholder="Producto"
-                value={newProduct.name}
-                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <select
-                value={newProduct.category}
-                onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Bebidas">Bebidas</option>
-                <option value="Accesorios">Accesorios</option>
-                <option value="Snacks">Snacks</option>
-              </select>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Precio ($)"
-                value={newProduct.priceUsd}
-                onChange={(e) => setNewProduct({ ...newProduct, priceUsd: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <input
-                type="number"
-                placeholder="Stock"
-                value={newProduct.stock}
-                onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <button
-                type="submit"
-                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-              >
-                + Producto
-              </button>
-            </form>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {inventory.map((item) => (
-                <div key={item.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                  <div className="font-bold text-slate-900">{item.name}</div>
-                  <div className="text-slate-500">
-                    {item.category} • ${item.priceUsd.toFixed(2)} (Bs. {(item.priceUsd * usdRate).toFixed(2)})
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="font-bold text-[#0f172a]">Stock: {item.stock}</span>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustStock(item.id, -1)}
-                        className="px-2 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold cursor-pointer"
-                      >
-                        -1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustStock(item.id, 1)}
-                        className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold cursor-pointer"
-                      >
-                        +1
-                      </button>
+                      {canManageSchedules ? (
+                        students.map((st) => {
+                          const isIn = sch.studentIds.includes(st.id);
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => handleToggleStudentInSchedule(sch.id, st.id)}
+                              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition ${
+                                isIn
+                                  ? 'bg-[#0f172a] text-[#fbbf24]'
+                                  : 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              {isIn ? '✓ ' : '+ '}
+                              {st.name}
+                            </button>
+                          );
+                        })
+                      ) : sch.studentIds.length === 0 ? (
+                        <span className="text-slate-400 italic text-[11px]">
+                          Sin tenistas asignados
+                        </span>
+                      ) : (
+                        sch.studentIds.map((id) => {
+                          const st = students.find((s) => s.id === id);
+                          return st ? (
+                            <span
+                              key={id}
+                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold text-[11px]"
+                            >
+                              {st.name}
+                            </span>
+                          ) : null;
+                        })
+                      )}
                     </div>
                   </div>
                 </div>
