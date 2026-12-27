@@ -2683,41 +2683,62 @@ function AcademiaGMCApp() {
                 </div>
               )}
 
-              {studentDetailTab === 'consumos' && (
-                <div className="space-y-2 text-xs">
-                  {studentOrders.length === 0 ? (
-                    <div className="text-center py-6 text-slate-500">Sin consumos de tienda.</div>
-                  ) : (
-                    studentOrders.map((o) => (
-                      <div
-                        key={o.id}
-                        className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
-                      >
-                        <div>
-                          <div className="font-bold text-[#0f172a]">
-                            {o.qty}x {o.productName}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {o.date} {o.campus ? `• ${o.campus}` : ''}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-black">${o.totalUsd.toFixed(2)}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              o.paid
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
+              {studentDetailTab === 'consumos' && (() => {
+                const familyMemberIds = [current.id, ...dependents.map((d) => d.id)];
+                const familyOrders = storeOrders.filter((o) =>
+                  familyMemberIds.includes(o.studentId)
+                );
+                return (
+                  <div className="space-y-2 text-xs">
+                    {familyOrders.length === 0 ? (
+                      <div className="text-center py-6 text-slate-500">
+                        Sin consumos de tienda.
+                      </div>
+                    ) : (
+                      familyOrders.map((o) => {
+                        const orderedBy = students.find((s) => s.id === o.studentId);
+                        const isDependentOrder = o.studentId !== current.id;
+                        return (
+                          <div
+                            key={o.id}
+                            className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                              isDependentOrder
+                                ? 'border-amber-200 bg-amber-50/70'
+                                : 'border-slate-200 bg-slate-50'
                             }`}
                           >
-                            {o.paid ? 'Pagado' : 'Pendiente'}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
+                            <div>
+                              <div className="font-bold text-[#0f172a]">
+                                {o.qty}x {o.productName}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {o.date} {o.campus ? `• ${o.campus}` : ''}
+                              </div>
+                              {isDependentOrder && (
+                                <div className="text-[10px] font-bold text-amber-800 mt-0.5">
+                                  Pedido por: {orderedBy?.name || 'Dependiente'}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-black">${o.totalUsd.toFixed(2)}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  o.paid
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {o.paid ? 'Pagado' : 'Pendiente'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })()}
 
               {studentDetailTab === 'mensualidad' && (
                 <div className="space-y-3 text-xs">
