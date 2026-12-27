@@ -37,16 +37,48 @@ import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore';
 // ==========================================
 let cloudDb = null;
 let cloudAuth = null;
-let cloudAppId = 'gmc-tennis-academy';
+let cloudAppId = 'academia-de-tenis-gmc';
 let cloudReady = false;
 
+// 👇 Pega aquí los valores exactos de tu proyecto Firebase "academia-de-tenis-gmc"
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'REEMPLAZA_CON_TU_API_KEY',
+  authDomain: 'academia-de-tenis-gmc.firebaseapp.com',
+  projectId: 'academia-de-tenis-gmc',
+  storageBucket: 'academia-de-tenis-gmc.appspot.com',
+  messagingSenderId: 'REEMPLAZA_CON_TU_MESSAGING_SENDER_ID',
+  appId: 'REEMPLAZA_CON_TU_APP_ID'
+};
+
 try {
-  if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-    const firebaseConfig = JSON.parse(__firebase_config);
+  // Opción A: desde variable de entorno en Vercel (VITE_FIREBASE_CONFIG)
+  const envFirebaseConfig =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_CONFIG
+      ? JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG)
+      : null;
+
+  // Opción B: objeto DEFAULT_FIREBASE_CONFIG de academia-de-tenis-gmc
+  const hasRealDefaultConfig =
+    DEFAULT_FIREBASE_CONFIG.apiKey &&
+    !DEFAULT_FIREBASE_CONFIG.apiKey.startsWith('REEMPLAZA_CON_TU_');
+
+  const firebaseConfig =
+    envFirebaseConfig ||
+    (typeof __firebase_config !== 'undefined' && __firebase_config
+      ? JSON.parse(__firebase_config)
+      : hasRealDefaultConfig
+      ? DEFAULT_FIREBASE_CONFIG
+      : null);
+
+  if (firebaseConfig && firebaseConfig.projectId) {
     const firebaseApp = initializeApp(firebaseConfig);
     cloudAuth = getAuth(firebaseApp);
     cloudDb = getFirestore(firebaseApp);
-    cloudAppId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'gmc-tennis-academy';
+    const rawAppId =
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_ID) ||
+      (typeof __app_id !== 'undefined' && __app_id ? __app_id : 'academia-de-tenis-gmc');
+    // Evitar barras "/" en el ID de documento de Firestore
+    cloudAppId = String(rawAppId).replace(/[\/\\]+/g, '_');
     cloudReady = true;
   }
 } catch (err) {
@@ -590,6 +622,27 @@ function App() {
     receiptName: ''
   });
   const [previewReceipt, setPreviewReceipt] = useState(null);
+
+  // Autenticación anónima en Firebase para habilitar sincronización en tiempo real
+  useEffect(() => {
+    if (!cloudReady || !cloudAuth) return;
+    const unsubscribeAuth = onAuthStateChanged(cloudAuth, async (user) => {
+      if (user) {
+        setCloudUser(user);
+      } else {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(cloudAuth, __initial_auth_token);
+          } else {
+            await signInAnonymously(cloudAuth);
+          }
+        } catch (err) {
+          setCloudStatus('error');
+        }
+      }
+    });
+    return () => unsubscribeAuth();
+  }, []);
 
   useEffect(() => {
     if (!cloudReady || !cloudDb || !cloudUser) return;
