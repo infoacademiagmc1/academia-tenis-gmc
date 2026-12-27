@@ -466,11 +466,20 @@ const HOURS = ['08:00 AM', '09:00 AM', '10:00 AM', '03:00 PM', '04:00 PM', '05:0
 // COMPONENTE PRINCIPAL
 // ==========================================
 function App() {
+  const [staffAccounts, setStaffAccounts] = useState(STAFF_SESSIONS);
   const [sessionId, setSessionId] = useState(null);
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPin, setLoginPin] = useState('');
   const [loginError, setLoginError] = useState('');
-  const currentSession = STAFF_SESSIONS.find((s) => s.id === sessionId) || STAFF_SESSIONS[0];
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountForm, setAccountForm] = useState({
+    username: '',
+    currentPin: '',
+    newPin: '',
+    confirmPin: ''
+  });
+  const [accountError, setAccountError] = useState('');
+  const currentSession = staffAccounts.find((s) => s.id === sessionId) || staffAccounts[0];
   const role = currentSession.panel;
   const activeCoach = currentSession.coachName || 'Hector Miranda';
   const [toast, setToast] = useState('');
@@ -633,6 +642,9 @@ function App() {
           if (Array.isArray(data.staffPayments)) {
             setStaffPayments(data.staffPayments);
           }
+          if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
+            setStaffAccounts(data.staffAccounts);
+          }
           setCloudStatus('synced');
         } finally {
           setTimeout(() => {
@@ -678,6 +690,7 @@ function App() {
             courtNotes,
             ownerNotices,
             staffPayments,
+            staffAccounts,
             updatedAt: new Date().toISOString()
           },
           { merge: true }
@@ -711,7 +724,8 @@ function App() {
     inventoryNotices,
     courtNotes,
     ownerNotices,
-    staffPayments
+    staffPayments,
+    staffAccounts
   ]);
 
   const [judithTab, setJudithTab] = useState('students');
@@ -1520,7 +1534,7 @@ function App() {
 
   const handleLogin = (e) => {
     e.preventDefault();
-    const userFound = STAFF_SESSIONS.find(
+    const userFound = staffAccounts.find(
       (s) =>
         s.username.toLowerCase() === loginUsername.trim().toLowerCase() &&
         s.pin === loginPin.trim()
@@ -1534,6 +1548,64 @@ function App() {
     setLoginPin('');
     addAudit(userFound.name, `Inició sesión como ${userFound.roleTitle}`);
     notify(`Bienvenido(a), ${userFound.name}`);
+  };
+
+  const handleOpenAccountModal = () => {
+    setAccountForm({
+      username: currentSession.username,
+      currentPin: '',
+      newPin: '',
+      confirmPin: ''
+    });
+    setAccountError('');
+    setShowAccountModal(true);
+  };
+
+  const handleSaveAccount = (e) => {
+    e.preventDefault();
+    const nextUsername = accountForm.username.trim().toLowerCase();
+    const currentPin = accountForm.currentPin.trim();
+    const newPin = accountForm.newPin.trim();
+    const confirmPin = accountForm.confirmPin.trim();
+
+    if (!nextUsername) {
+      setAccountError('El usuario no puede estar vacío.');
+      return;
+    }
+    if (currentPin !== currentSession.pin) {
+      setAccountError('Tu PIN actual no coincide.');
+      return;
+    }
+    const usernameTaken = staffAccounts.some(
+      (acc) => acc.id !== currentSession.id && acc.username.toLowerCase() === nextUsername
+    );
+    if (usernameTaken) {
+      setAccountError('Ese nombre de usuario ya está en uso por otra persona.');
+      return;
+    }
+    if (newPin || confirmPin) {
+      if (newPin.length < 4) {
+        setAccountError('El nuevo PIN debe tener al menos 4 caracteres.');
+        return;
+      }
+      if (newPin !== confirmPin) {
+        setAccountError('La confirmación del nuevo PIN no coincide.');
+        return;
+      }
+    }
+
+    const updatedPin = newPin || currentSession.pin;
+    setStaffAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === currentSession.id
+          ? { ...acc, username: nextUsername, pin: updatedPin }
+          : acc
+      )
+    );
+    addAudit(currentSession.name, 'Actualizó su usuario/PIN de acceso');
+    setShowAccountModal(false);
+    setAccountError('');
+    notify('Credenciales actualizadas correctamente');
   };
 
   const handleLogout = () => {
@@ -1597,31 +1669,6 @@ function App() {
               Ingresar al Sistema
             </button>
           </form>
-
-          <div className="pt-3 border-t border-slate-200 space-y-2">
-            <p className="text-[11px] font-bold text-slate-500 text-center">
-              Usuarios del equipo (pruebas):
-            </p>
-            <div className="grid grid-cols-1 gap-1.5 text-[11px]">
-              {STAFF_SESSIONS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setLoginUsername(s.username);
-                    setLoginPin(s.pin);
-                    setLoginError('');
-                  }}
-                  className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 text-slate-700 cursor-pointer"
-                >
-                  <span className="font-semibold">{s.label}</span>
-                  <span className="text-slate-500 font-mono">
-                    {s.username} / {s.pin}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -1668,6 +1715,13 @@ function App() {
               <div className="text-xs font-extrabold text-[#fbbf24]">{currentSession.name}</div>
               <div className="text-[10px] text-slate-300">{currentSession.roleTitle}</div>
             </div>
+            <button
+              type="button"
+              onClick={handleOpenAccountModal}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-800 text-[#fbbf24] border border-[#fbbf24]/40 hover:bg-slate-700 flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" /> Mi cuenta
+            </button>
             <button
               type="button"
               onClick={handleLogout}
@@ -2456,6 +2510,97 @@ function App() {
               <p className="text-xs text-slate-500 text-center py-6">No hay imagen adjunta.</p>
             )}
           </div>
+        </div>
+      )}
+
+      {showAccountModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveAccount}
+            className="bg-white rounded-2xl p-5 max-w-md w-full space-y-3 border-2 border-[#fbbf24]"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm text-[#0f172a]">Mi cuenta — {currentSession.name}</h3>
+                <p className="text-[11px] text-slate-500">{currentSession.roleTitle} • Cambia tu usuario y PIN</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Usuario</label>
+                <input
+                  type="text"
+                  value={accountForm.username}
+                  onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300"
+                  required
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">PIN actual (obligatorio)</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  placeholder="Ingresa tu PIN actual"
+                  value={accountForm.currentPin}
+                  onChange={(e) => setAccountForm({ ...accountForm, currentPin: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Nuevo PIN (opcional)</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    placeholder="Mínimo 4 dígitos"
+                    value={accountForm.newPin}
+                    onChange={(e) => setAccountForm({ ...accountForm, newPin: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Confirmar nuevo PIN</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    placeholder="Repite el nuevo PIN"
+                    value={accountForm.confirmPin}
+                    onChange={(e) => setAccountForm({ ...accountForm, confirmPin: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+            </div>
+            {accountError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold text-xs">
+                {accountError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] text-xs font-bold cursor-pointer"
+              >
+                Guardar cambios
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
