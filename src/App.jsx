@@ -20,7 +20,7 @@ import {
   Lock
 } from 'lucide-react';
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
+import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 /**
  * ErrorBoundary: captura cualquier error inesperado de renderizado
@@ -374,15 +374,16 @@ function AcademiaGMCApp() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Inicialización de Firestore
+  // Inicialización y sincronización en tiempo real con Firestore
   useEffect(() => {
     const firestore = initFirestoreSafely();
     if (!firestore) return;
     setDb(firestore);
 
-    const loadData = async () => {
-      try {
-        const snap = await getDoc(doc(firestore, 'gmc_academy', 'main_state'));
+    const stateDocRef = doc(firestore, 'gmc_academy', 'main_state');
+    const unsubscribe = onSnapshot(
+      stateDocRef,
+      (snap) => {
         if (snap.exists()) {
           const data = snap.data();
           if (Array.isArray(data.users)) setUsers(data.users);
@@ -398,11 +399,13 @@ function AcademiaGMCApp() {
           if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
         }
         setCloudStatus('cloud');
-      } catch {
+      },
+      () => {
         setCloudStatus('error');
       }
-    };
-    loadData();
+    );
+
+    return () => unsubscribe();
   }, []);
 
   const syncToCloud = async (partial) => {
