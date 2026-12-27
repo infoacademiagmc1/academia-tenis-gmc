@@ -1,62 +1,94 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Calendar,
-  CreditCard,
-  ShieldCheck,
-  LogOut,
-  UserCog,
-  Plus,
-  Trash2,
-  Edit3,
-  X,
-  Cloud,
-  HardDrive,
-  Search,
-  CheckCircle2,
-  AlertCircle,
+  DollarSign,
   ShoppingBag,
   Receipt,
   UserPlus,
   ClipboardCheck,
-  DollarSign
+  ShieldCheck,
+  LogOut,
+  Plus,
+  Trash2,
+  Edit3,
+  Search,
+  Settings,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Lock
 } from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
 
-// Configuración de Firebase: soporta variable de entorno VITE_FIREBASE_CONFIG o reemplazo directo
-const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: ''
-};
+/**
+ * ErrorBoundary: captura cualquier error inesperado de renderizado
+ * y muestra una pantalla amigable en lugar de dejar la app en blanco.
+ */
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
 
-function resolveFirebaseConfig() {
-  try {
-    const envVal = typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_CONFIG;
-    if (envVal) {
-      const parsed = typeof envVal === 'string' ? JSON.parse(envVal) : envVal;
-      if (parsed && parsed.projectId) return parsed;
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Error inesperado en la interfaz.' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0f172a] text-white flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-slate-900 border border-[#fbbf24]/40 rounded-3xl p-6 text-center space-y-4">
+            <AlertCircle className="w-10 h-10 text-[#fbbf24] mx-auto" />
+            <h1 className="text-lg font-extrabold">Ocurrió un error al cargar</h1>
+            <p className="text-xs text-slate-300">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="px-5 py-2.5 rounded-xl bg-[#fbbf24] text-[#0f172a] font-extrabold text-xs cursor-pointer"
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      );
     }
-  } catch (err) {
-    console.warn('No se pudo leer VITE_FIREBASE_CONFIG:', err);
+    return this.props.children;
   }
-  if (DEFAULT_FIREBASE_CONFIG.projectId) {
-    return DEFAULT_FIREBASE_CONFIG;
-  }
-  return null;
 }
 
-const INITIAL_STAFF_ACCOUNTS = [
-  { id: 'u-dueno', username: 'gabriel.dueno', pin: '1001', name: 'Gabriel Miranda', role: 'Dueño' },
-  { id: 'u-admin', username: 'judith', pin: '2002', name: 'Judith Cañizalez', role: 'Administradora' },
-  { id: 'u-coord', username: 'margaret', pin: '3003', name: 'Margaret Blanco', role: 'Coordinadora' },
-  { id: 'u-dir', username: 'gabriel.director', pin: '4004', name: 'Gabriel Miranda', role: 'Director' },
-  { id: 'u-hector', username: 'hector', pin: '5005', name: 'Hector Miranda', role: 'Entrenador' },
-  { id: 'u-rafael', username: 'rafael', pin: '6006', name: 'Rafael Fuenmayor', role: 'Entrenador' }
+// ==========================================
+// Configuración y datos iniciales
+// ==========================================
+
+const INITIAL_USERS = [
+  { id: 'u-1', name: 'Gabriel Miranda', role: 'Dueño', username: 'gabriel.dueno', pin: '1001' },
+  { id: 'u-2', name: 'Judith Cañizalez', role: 'Administradora', username: 'judith', pin: '2002' },
+  { id: 'u-3', name: 'Margaret Blanco', role: 'Coordinadora', username: 'margaret', pin: '3003' },
+  { id: 'u-4', name: 'Gabriel Miranda', role: 'Director', username: 'gabriel.director', pin: '4004' },
+  { id: 'u-5', name: 'Hector Miranda', role: 'Entrenador', username: 'hector', pin: '5005' },
+  { id: 'u-6', name: 'Rafael Fuenmayor', role: 'Entrenador', username: 'rafael', pin: '6006' }
+];
+
+const CAMPUSES = ['Sede Parque El Retiro', 'La Casona'];
+const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const HOURS = [
+  '7:00 AM',
+  '8:00 AM',
+  '9:00 AM',
+  '10:00 AM',
+  '11:00 AM',
+  '12:00 PM',
+  '1:00 PM',
+  '2:00 PM',
+  '3:00 PM',
+  '4:00 PM',
+  '5:00 PM',
+  '6:00 PM',
+  '7:00 PM',
+  '8:00 PM'
 ];
 
 const TRAINING_PLAN_RATES_EUR = {
@@ -66,10 +98,16 @@ const TRAINING_PLAN_RATES_EUR = {
   Individual: { 1: 55, 2: 100, 3: 145, 4: 190, 5: 230 }
 };
 
-const getPlanPriceEur = (planType, daysPerWeek, customRates = TRAINING_PLAN_RATES_EUR) => {
+const getPlanPriceEur = (planType, daysPerWeek) => {
   const days = Math.min(5, Math.max(1, parseInt(daysPerWeek, 10) || 1));
-  const planTable = customRates[planType] || TRAINING_PLAN_RATES_EUR['Grupo de 4'];
-  return planTable[days] ?? 60;
+  const table = TRAINING_PLAN_RATES_EUR[planType] || TRAINING_PLAN_RATES_EUR['Grupo de 4'];
+  return table[days] ?? 60;
+};
+
+const getStudentTotalTuitionEur = (student) => {
+  const main = parseFloat(student?.tuitionEur) || 0;
+  const secondary = parseFloat(student?.secondaryPlan?.tuitionEur) || 0;
+  return main + secondary;
 };
 
 const INITIAL_STUDENTS = [
@@ -128,524 +166,248 @@ const INITIAL_STUDENTS = [
 ];
 
 const INITIAL_SCHEDULES = [
-  { id: 'sch-1', day: 'Lunes', time: '04:00 PM', campus: 'Sede Parque El Retiro', planType: 'Grupo de 4', coach: 'Hector Miranda', studentIds: ['stu-1'] },
-  { id: 'sch-2', day: 'Martes', time: '08:00 AM', campus: 'La Casona', planType: 'Pareja (2 personas)', coach: 'Rafael Fuenmayor', studentIds: ['stu-4'] },
-  { id: 'sch-3', day: 'Miércoles', time: '05:00 PM', campus: 'Sede Parque El Retiro', planType: 'Grupo de 6', coach: 'Hector Miranda', studentIds: ['stu-3'] },
-  { id: 'sch-4', day: 'Jueves', time: '03:00 PM', campus: 'Sede Parque El Retiro', planType: 'Individual', coach: 'Rafael Fuenmayor', studentIds: ['stu-2'] }
+  {
+    id: 'sch-1',
+    campus: 'Sede Parque El Retiro',
+    day: 'Lunes',
+    hour: '4:00 PM',
+    studentIds: ['stu-1', 'stu-2']
+  },
+  {
+    id: 'sch-2',
+    campus: 'La Casona',
+    day: 'Martes',
+    hour: '5:00 PM',
+    studentIds: ['stu-4']
+  }
 ];
 
-const INITIAL_INVENTORY = [
-  { id: 'inv-1', name: 'Agua mineral', category: 'Bebidas', priceUsd: 1.5, stock: 24 },
-  { id: 'inv-2', name: 'Gatorade', category: 'Bebidas', priceUsd: 2.5, stock: 18 },
-  { id: 'inv-3', name: 'Tubo de pelotas', category: 'Accesorios', priceUsd: 9.0, stock: 10 },
-  { id: 'inv-4', name: 'Overgrip', category: 'Accesorios', priceUsd: 3.0, stock: 15 }
+const INITIAL_PRODUCTS = [
+  { id: 'prod-1', name: 'Gatorade 500ml', priceUsd: 2.5, stock: 24, campus: 'Sede Parque El Retiro' },
+  { id: 'prod-2', name: 'Tubo de Pelotas Wilson', priceUsd: 12.0, stock: 10, campus: 'Sede Parque El Retiro' },
+  { id: 'prod-3', name: 'Overgrip Pro', priceUsd: 3.0, stock: 18, campus: 'Sede Parque El Retiro' }
+];
+
+const INITIAL_STORE_ORDERS = [
+  {
+    id: 'ord-1',
+    studentId: 'stu-1',
+    productId: 'prod-1',
+    productName: 'Gatorade 500ml',
+    qty: 2,
+    totalUsd: 5.0,
+    paid: false,
+    date: new Date().toLocaleDateString('es-VE')
+  }
 ];
 
 const INITIAL_EXPENSES = [
-  { id: 'exp-1', concept: 'Mantenimiento de cancha', campus: 'Sede Parque El Retiro', amountUsd: 45, date: '2026-12-20' },
-  { id: 'exp-2', concept: 'Compra de hidratación', campus: 'La Casona', amountUsd: 30, date: '2026-12-22' }
+  {
+    id: 'exp-1',
+    description: 'Mantenimiento de red cancha 1',
+    category: 'Canchas',
+    amountUsd: 45,
+    date: new Date().toLocaleDateString('es-VE')
+  }
 ];
 
 const INITIAL_LEADS = [
-  { id: 'lead-1', name: 'Luis Ramírez', phone: '+58 412 888 1122', interest: 'Tenis Adultos', status: 'Por contactar' },
-  { id: 'lead-2', name: 'Camila Pérez', phone: '+58 414 999 3344', interest: 'GYM GMC', status: 'En prueba' }
+  {
+    id: 'lead-1',
+    name: 'Andrés Gómez',
+    phone: '+58 412 555 0909',
+    campus: 'Sede Parque El Retiro',
+    interest: 'Tenis Adultos',
+    status: 'Nuevo'
+  }
 ];
 
 const INITIAL_STAFF_ATTENDANCE = [
-  { id: 'att-1', staffName: 'Hector Miranda', date: '2026-12-26', status: 'Presente', note: '' },
-  { id: 'att-2', staffName: 'Rafael Fuenmayor', date: '2026-12-26', status: 'Presente', note: '' }
+  {
+    id: 'att-1',
+    staffName: 'Hector Miranda',
+    status: 'Presente',
+    note: 'Turno mañana',
+    date: new Date().toLocaleDateString('es-VE')
+  }
 ];
 
-const DAYS_OF_WEEK = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-
-class ErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, message: '' };
+const initFirestoreSafely = () => {
+  try {
+    const rawConfig =
+      typeof import.meta !== 'undefined' && import.meta.env
+        ? import.meta.env.VITE_FIREBASE_CONFIG
+        : null;
+    if (!rawConfig) return null;
+    const config = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+    if (!config?.apiKey || !config?.projectId) return null;
+    const app = getApps().length > 0 ? getApps()[0] : initializeApp(config);
+    return getFirestore(app);
+  } catch {
+    return null;
   }
-  static getDerivedStateFromError(error) {
-    return { hasError: true, message: error?.message || 'Error inesperado' };
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen bg-[#0f172a] text-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-slate-900 border border-[#fbbf24]/40 rounded-2xl p-6 space-y-3">
-            <h2 className="text-lg font-bold text-[#fbbf24]">Error de interfaz</h2>
-            <p className="text-sm text-slate-300">{this.state.message}</p>
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="px-4 py-2 rounded-xl bg-[#fbbf24] text-[#0f172a] font-bold text-sm cursor-pointer"
-            >
-              Reintentar
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+};
 
 function AcademiaGMCApp() {
-  const [staffAccounts, setStaffAccounts] = useState(INITIAL_STAFF_ACCOUNTS);
+  // Usuarios y sesión
+  const [users, setUsers] = useState(INITIAL_USERS);
   const [currentSession, setCurrentSession] = useState(null);
-  const [loginUsername, setLoginUsername] = useState('');
-  const [loginPin, setLoginPin] = useState('');
+  const [loginForm, setLoginForm] = useState({ username: '', pin: '' });
   const [loginError, setLoginError] = useState('');
 
+  // Navegación y feedback
   const [activeTab, setActiveTab] = useState('students');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [campusFilter, setCampusFilter] = useState('Todas');
+  const [toast, setToast] = useState(null);
+  const [cloudStatus, setCloudStatus] = useState('local'); // 'local' | 'cloud' | 'error'
+  const [db, setDb] = useState(null);
 
+  // Datos principales
   const [students, setStudents] = useState(INITIAL_STUDENTS);
   const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
-  const [inventory, setInventory] = useState(INITIAL_INVENTORY);
+  const [eurRate, setEurRate] = useState(65.5);
+  const [usdRate, setUsdRate] = useState(58.2);
+  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const [storeOrders, setStoreOrders] = useState(INITIAL_STORE_ORDERS);
   const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
   const [leads, setLeads] = useState(INITIAL_LEADS);
   const [staffAttendance, setStaffAttendance] = useState(INITIAL_STAFF_ATTENDANCE);
-  const [planRatesEur] = useState(TRAINING_PLAN_RATES_EUR);
-  const [eurRate, setEurRate] = useState(65.5);
-  const [usdRate, setUsdRate] = useState(58.2);
   const [auditLogs, setAuditLogs] = useState([]);
 
-  const [newProduct, setNewProduct] = useState({ name: '', category: 'Bebidas', priceUsd: '', stock: '' });
-  const [newExpense, setNewExpense] = useState({ concept: '', campus: 'Sede Parque El Retiro', amountUsd: '' });
-  const [newLead, setNewLead] = useState({ name: '', phone: '', interest: 'Tenis', status: 'Por contactar' });
-  const [newAttendance, setNewAttendance] = useState({
-    staffName: 'Hector Miranda',
-    date: new Date().toISOString().slice(0, 10),
-    status: 'Presente',
-    note: ''
-  });
-
+  // Filtros y vistas
+  const [searchQuery, setSearchQuery] = useState('');
+  const [campusFilter, setCampusFilter] = useState('Todas');
+  const [scheduleCampusFilter, setScheduleCampusFilter] = useState('Sede Parque El Retiro');
+  const [storeCampusFilter, setStoreCampusFilter] = useState('Sede Parque El Retiro');
+  const [storeOrdersView, setStoreOrdersView] = useState('all'); // 'all' | 'today'
+  const [storeOrdersOnlyCampus, setStoreOrdersOnlyCampus] = useState(false);
+  // Modales
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  const [studentDetailTab, setStudentDetailTab] = useState('ficha'); // 'ficha' | 'consumos' | 'mensualidad' | 'programa'
+  const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
+  const [secondPlanForm, setSecondPlanForm] = useState({
+    type: 'GYM GMC',
+    planType: 'Grupo de 6',
+    daysPerWeek: 2,
+    scheduleText: '',
+    tuitionEur: getPlanPriceEur('Grupo de 6', 2)
+  });
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountForm, setAccountForm] = useState({ username: '', pin: '' });
+
+  // Formularios
   const [newStudentForm, setNewStudentForm] = useState({
     name: '',
     phone: '',
     type: 'Tenis',
-    level: 'Principiante',
     campus: 'Sede Parque El Retiro',
+    level: 'Principiante',
     planType: 'Grupo de 4',
     daysPerWeek: 2,
-    tuitionEur: getPlanPriceEur('Grupo de 4', 2),
-    customRateOverride: false,
-    tuitionPaid: false,
+    tuitionEur: 50,
+    dependencyType: 'Independiente',
+    tutorName: '',
+    tutorPhone: '',
     notes: ''
   });
-
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [newSchedule, setNewSchedule] = useState({
-    day: 'Lunes',
-    time: '04:00 PM',
+  const [newProductForm, setNewProductForm] = useState({ name: '', priceUsd: '', stock: '' });
+  const [newOrderForm, setNewOrderForm] = useState({
+    studentId: '',
+    productId: '',
+    qty: 1,
+    paid: false
+  });
+  const [newExpenseForm, setNewExpenseForm] = useState({
+    description: '',
+    category: 'Canchas',
+    amountUsd: ''
+  });
+  const [newLeadForm, setNewLeadForm] = useState({
+    name: '',
+    phone: '',
     campus: 'Sede Parque El Retiro',
-    planType: 'Grupo de 4',
-    coach: 'Hector Miranda'
+    interest: ''
+  });
+  const [newAttendanceForm, setNewAttendanceForm] = useState({
+    staffName: 'Hector Miranda',
+    status: 'Presente',
+    note: ''
   });
 
-  const [toast, setToast] = useState(null);
-  const [cloudStatus, setCloudStatus] = useState('Modo local');
-  const [showAccountModal, setShowAccountModal] = useState(false);
-  const [accountForm, setAccountForm] = useState({
-    currentPin: '',
-    newUsername: '',
-    newPin: ''
-  });
-
-  const notify = (text, isError = false) => {
-    setToast({ text, isError });
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3000);
   };
 
+  // Inicialización de Firestore
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3200);
-    return () => clearTimeout(timer);
-  }, [toast]);
+    const firestore = initFirestoreSafely();
+    if (!firestore) return;
+    setDb(firestore);
 
-  // Conexión opcional en tiempo real a Firestore
-  const firestoreDocRef = useMemo(() => {
-    const config = resolveFirebaseConfig();
-    if (!config) return null;
-    try {
-      const app = getApps().length ? getApps()[0] : initializeApp(config);
-      const db = getFirestore(app);
-      const rawId = typeof __app_id !== 'undefined' ? String(__app_id) : 'academia-tenis-gmc';
-      const safeAppId = rawId.replace(/[^a-zA-Z0-9_-]/g, '_') || 'academia-tenis-gmc';
-      return doc(db, 'artifacts', safeAppId, 'public', 'data', 'gmc_academy_state');
-    } catch (err) {
-      console.warn('Firestore no disponible:', err);
-      return null;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!firestoreDocRef) {
-      setCloudStatus('Modo local');
-      return;
-    }
-    let active = true;
-    setCloudStatus('Sincronizando...');
-
-    getDoc(firestoreDocRef)
-      .then((snap) => {
-        if (!active) return;
+    const loadData = async () => {
+      try {
+        const snap = await getDoc(doc(firestore, 'gmc_academy', 'main_state'));
         if (snap.exists()) {
           const data = snap.data();
+          if (Array.isArray(data.users)) setUsers(data.users);
           if (Array.isArray(data.students)) setStudents(data.students);
           if (Array.isArray(data.schedules)) setSchedules(data.schedules);
-          if (Array.isArray(data.inventory)) setInventory(data.inventory);
+          if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
+          if (typeof data.usdRate === 'number') setUsdRate(data.usdRate);
+          if (Array.isArray(data.products)) setProducts(data.products);
+          if (Array.isArray(data.storeOrders)) setStoreOrders(data.storeOrders);
           if (Array.isArray(data.expenses)) setExpenses(data.expenses);
           if (Array.isArray(data.leads)) setLeads(data.leads);
           if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
-          if (Array.isArray(data.staffAccounts)) setStaffAccounts(data.staffAccounts);
           if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
-          if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
-          if (typeof data.usdRate === 'number') setUsdRate(data.usdRate);
         }
-        setCloudStatus('Nube activa');
-      })
-      .catch(() => {
-        if (active) setCloudStatus('Modo local');
-      });
-
-    const unsub = onSnapshot(
-      firestoreDocRef,
-      (snap) => {
-        if (!active || !snap.exists()) return;
-        const data = snap.data();
-        if (Array.isArray(data.students)) setStudents(data.students);
-        if (Array.isArray(data.schedules)) setSchedules(data.schedules);
-        if (Array.isArray(data.inventory)) setInventory(data.inventory);
-        if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-        if (Array.isArray(data.leads)) setLeads(data.leads);
-        if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
-        if (Array.isArray(data.staffAccounts)) setStaffAccounts(data.staffAccounts);
-        if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
-        setCloudStatus('Nube activa');
-      },
-      () => {
-        if (active) setCloudStatus('Modo local');
+        setCloudStatus('cloud');
+      } catch {
+        setCloudStatus('error');
       }
-    );
-
-    return () => {
-      active = false;
-      unsub();
     };
-  }, [firestoreDocRef]);
+    loadData();
+  }, []);
 
-  const syncToCloud = async (nextPayload) => {
-    if (!firestoreDocRef) return;
+  const syncToCloud = async (partial) => {
+    if (!db) return;
     try {
-      setCloudStatus('Guardando...');
-      await setDoc(
-        firestoreDocRef,
-        {
-          students: nextPayload.students ?? students,
-          schedules: nextPayload.schedules ?? schedules,
-          inventory: nextPayload.inventory ?? inventory,
-          expenses: nextPayload.expenses ?? expenses,
-          leads: nextPayload.leads ?? leads,
-          staffAttendance: nextPayload.staffAttendance ?? staffAttendance,
-          staffAccounts: nextPayload.staffAccounts ?? staffAccounts,
-          auditLogs: nextPayload.auditLogs ?? auditLogs,
-          eurRate: nextPayload.eurRate ?? eurRate,
-          usdRate: nextPayload.usdRate ?? usdRate,
-          updatedAt: new Date().toISOString()
-        },
-        { merge: true }
-      );
-      setCloudStatus('Nube activa');
+      await setDoc(doc(db, 'gmc_academy', 'main_state'), partial, { merge: true });
+      setCloudStatus('cloud');
     } catch {
-      setCloudStatus('Modo local');
+      setCloudStatus('error');
     }
   };
 
-  const addAudit = (actor, action) => {
+  const addAudit = (actionText) => {
+    const actor = currentSession ? `${currentSession.name} (${currentSession.role})` : 'Sistema';
     const entry = {
-      id: `aud-${Date.now()}`,
+      id: `log-${Date.now()}`,
       actor,
-      action,
+      action: actionText,
       at: new Date().toLocaleString('es-VE')
     };
-    setAuditLogs((prev) => {
-      const next = [entry, ...prev].slice(0, 80);
-      syncToCloud({ auditLogs: next });
-      return next;
-    });
+    const next = [entry, ...auditLogs].slice(0, 100);
+    setAuditLogs(next);
+    syncToCloud({ auditLogs: next });
   };
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    const userClean = loginUsername.trim().toLowerCase();
-    const pinClean = loginPin.trim();
-    const found = staffAccounts.find(
-      (u) => u.username.toLowerCase() === userClean && u.pin === pinClean
-    );
-    if (!found) {
-      setLoginError('Usuario o PIN incorrecto.');
-      return;
-    }
-    setCurrentSession(found);
-    if (found.role === 'Coordinadora' || found.role === 'Director') {
-      setActiveTab('schedules');
-    } else {
-      setActiveTab('students');
-    }
-    setLoginError('');
-    setLoginPin('');
-    notify(`Bienvenido/a, ${found.name} (${found.role})`);
-  };
-
-  const openAccountModal = () => {
-    if (!currentSession) return;
-    setAccountForm({
-      currentPin: '',
-      newUsername: currentSession.username,
-      newPin: ''
-    });
-    setShowAccountModal(true);
-  };
-
-  const handleSaveAccount = (e) => {
-    e.preventDefault();
-    if (!currentSession) return;
-    if (accountForm.currentPin.trim() !== currentSession.pin) {
-      notify('El PIN actual no coincide', true);
-      return;
-    }
-    const nextUsername = accountForm.newUsername.trim().toLowerCase();
-    const nextPin = accountForm.newPin.trim() || currentSession.pin;
-    if (!nextUsername) {
-      notify('El usuario no puede estar vacío', true);
-      return;
-    }
-    const duplicate = staffAccounts.some(
-      (u) => u.id !== currentSession.id && u.username.toLowerCase() === nextUsername
-    );
-    if (duplicate) {
-      notify('Ese nombre de usuario ya está en uso', true);
-      return;
-    }
-    const updatedAccounts = staffAccounts.map((u) =>
-      u.id === currentSession.id ? { ...u, username: nextUsername, pin: nextPin } : u
-    );
-    const updatedSession = { ...currentSession, username: nextUsername, pin: nextPin };
-    setStaffAccounts(updatedAccounts);
-    setCurrentSession(updatedSession);
-    syncToCloud({ staffAccounts: updatedAccounts });
-    addAudit(updatedSession.name, 'Actualizó su usuario/PIN de acceso');
-    setShowAccountModal(false);
-    notify('Credenciales actualizadas');
-  };
-
-  // Guardar nuevo tenista con plan, días y monto individual en €
-  const handleCreateStudent = (e) => {
-    e.preventDefault();
-    if (!newStudentForm.name.trim()) {
-      notify('Escribe el nombre y apellido del tenista o atleta', true);
-      return;
-    }
-    const created = {
-      id: `stu-${Date.now()}`,
-      name: newStudentForm.name.trim(),
-      phone: newStudentForm.phone.trim(),
-      type: newStudentForm.type,
-      level: newStudentForm.level.trim() || 'General',
-      campus: newStudentForm.campus,
-      planType: newStudentForm.planType || 'Grupo de 4',
-      daysPerWeek: parseInt(newStudentForm.daysPerWeek, 10) || 1,
-      tuitionEur: Math.max(0, parseFloat(newStudentForm.tuitionEur) || 0),
-      tuitionPaid: Boolean(newStudentForm.tuitionPaid),
-      notes: newStudentForm.notes.trim()
-    };
-    const nextStudents = [created, ...students];
-    setStudents(nextStudents);
-    syncToCloud({ students: nextStudents });
-    addAudit(
-      currentSession.name,
-      `Registró alumno (${created.planType}, ${created.daysPerWeek}d/sem, €${created.tuitionEur}): ${created.name}`
-    );
-    setNewStudentForm({
-      name: '',
-      phone: '',
-      type: 'Tenis',
-      level: 'Principiante',
-      campus: 'Sede Parque El Retiro',
-      planType: 'Grupo de 4',
-      daysPerWeek: 2,
-      tuitionEur: getPlanPriceEur('Grupo de 4', 2, planRatesEur),
-      customRateOverride: false,
-      tuitionPaid: false,
-      notes: ''
-    });
-    setShowAddStudentModal(false);
-    notify(`${created.name} agregado con mensualidad de €${created.tuitionEur}`);
-  };
-
-  const handleSaveEditedStudent = (e) => {
-    e.preventDefault();
-    if (!editingStudent) return;
-    const nextStudents = students.map((s) =>
-      s.id === editingStudent.id
-        ? {
-            ...editingStudent,
-            daysPerWeek: parseInt(editingStudent.daysPerWeek, 10) || 1,
-            tuitionEur: Math.max(0, parseFloat(editingStudent.tuitionEur) || 0)
-          }
-        : s
-    );
-    setStudents(nextStudents);
-    syncToCloud({ students: nextStudents });
-    addAudit(
-      currentSession.name,
-      `Editó ficha de ${editingStudent.name} (${editingStudent.planType}, €${editingStudent.tuitionEur})`
-    );
-    setEditingStudent(null);
-    notify('Ficha actualizada');
-  };
-
-  const handleDeleteStudent = (studentId) => {
-    const target = students.find((s) => s.id === studentId);
-    const nextStudents = students.filter((s) => s.id !== studentId);
-    const nextSchedules = schedules.map((sch) => ({
-      ...sch,
-      studentIds: sch.studentIds.filter((id) => id !== studentId)
-    }));
-    setStudents(nextStudents);
-    setSchedules(nextSchedules);
-    syncToCloud({ students: nextStudents, schedules: nextSchedules });
-    if (target) {
-      addAudit(currentSession.name, `Eliminó alumno: ${target.name}`);
-    }
-    notify('Tenista eliminado');
-  };
-
-  const handleToggleTuition = (studentId) => {
-    const nextStudents = students.map((s) =>
-      s.id === studentId ? { ...s, tuitionPaid: !s.tuitionPaid } : s
-    );
-    setStudents(nextStudents);
-    syncToCloud({ students: nextStudents });
-    const target = nextStudents.find((s) => s.id === studentId);
-    if (target) {
-      addAudit(
-        currentSession.name,
-        `Marcó mensualidad de ${target.name} como ${target.tuitionPaid ? 'Pagada' : 'Pendiente'}`
-      );
-      notify(`${target.name}: ${target.tuitionPaid ? 'Pagada' : 'Pendiente'}`);
-    }
-  };
-
-  const handleAddSchedule = (e) => {
-    e.preventDefault();
-    if (!canManageSchedules) {
-      notify('No tienes permiso para crear horarios', true);
-      return;
-    }
-    const created = {
-      id: `sch-${Date.now()}`,
-      day: newSchedule.day,
-      time: newSchedule.time.trim() || '04:00 PM',
-      campus: newSchedule.campus,
-      planType: newSchedule.planType,
-      coach: newSchedule.coach,
-      studentIds: []
-    };
-    const nextSchedules = [created, ...schedules];
-    setSchedules(nextSchedules);
-    syncToCloud({ schedules: nextSchedules });
-    addAudit(currentSession.name, `Creó horario ${created.day} ${created.time} (${created.campus})`);
-    notify('Bloque de horario agregado');
-  };
-
-  const handleToggleStudentInSchedule = (scheduleId, studentId) => {
-    if (!canManageSchedules) {
-      notify('Solo Coordinadora, Director o Dueño pueden modificar horarios', true);
-      return;
-    }
-    const nextSchedules = schedules.map((sch) => {
-      if (sch.id !== scheduleId) return sch;
-      const exists = sch.studentIds.includes(studentId);
-      return {
-        ...sch,
-        studentIds: exists
-          ? sch.studentIds.filter((id) => id !== studentId)
-          : [...sch.studentIds, studentId]
-      };
-    });
-    setSchedules(nextSchedules);
-    syncToCloud({ schedules: nextSchedules });
-  };
-
-  const handleAddExpense = (e) => {
-    e.preventDefault();
-    const amount = parseFloat(newExpense.amountUsd);
-    if (!newExpense.concept.trim() || isNaN(amount) || amount <= 0) {
-      notify('Completa el concepto y un monto válido', true);
-      return;
-    }
-    const created = {
-      id: `exp-${Date.now()}`,
-      concept: newExpense.concept.trim(),
-      campus: newExpense.campus,
-      amountUsd: amount,
-      date: new Date().toISOString().slice(0, 10)
-    };
-    const nextExpenses = [created, ...expenses];
-    setExpenses(nextExpenses);
-    syncToCloud({ expenses: nextExpenses });
-    addAudit(currentSession.name, `Registró gasto $${amount.toFixed(2)}: ${created.concept}`);
-    setNewExpense({ concept: '', campus: newExpense.campus, amountUsd: '' });
-    notify('Gasto registrado');
-  };
-
-  const handleAddLead = (e) => {
-    e.preventDefault();
-    if (!newLead.name.trim()) {
-      notify('Escribe el nombre del interesado', true);
-      return;
-    }
-    const created = {
-      id: `lead-${Date.now()}`,
-      name: newLead.name.trim(),
-      phone: newLead.phone.trim(),
-      interest: newLead.interest,
-      status: newLead.status || 'Por contactar'
-    };
-    const nextLeads = [created, ...leads];
-    setLeads(nextLeads);
-    syncToCloud({ leads: nextLeads });
-    addAudit(currentSession.name, `Agregó interesado: ${created.name}`);
-    setNewLead({ name: '', phone: '', interest: 'Tenis', status: 'Por contactar' });
-    notify('Interesado agregado');
-  };
-
-  const handleAddStaffAttendance = (e) => {
-    e.preventDefault();
-    const created = {
-      id: `att-${Date.now()}`,
-      staffName: newAttendance.staffName,
-      date: newAttendance.date || new Date().toISOString().slice(0, 10),
-      status: newAttendance.status,
-      note: newAttendance.note.trim()
-    };
-    const nextAttendance = [created, ...staffAttendance];
-    setStaffAttendance(nextAttendance);
-    syncToCloud({ staffAttendance: nextAttendance });
-    addAudit(
-      currentSession.name,
-      `Registró asistencia de ${created.staffName}: ${created.status}`
-    );
-    setNewAttendance((prev) => ({ ...prev, note: '' }));
-    notify('Asistencia registrada');
-  };
-
+  // Permisos por rol
   const canManageSchedules =
+    currentSession && ['Coordinadora', 'Director'].includes(currentSession.role);
+  const canManageInventory = currentSession && currentSession.role === 'Administradora';
+  const canRegisterStoreSale = currentSession && currentSession.role === 'Coordinadora';
+  const canToggleStorePaid = currentSession && currentSession.role === 'Coordinadora';
+  const isOwnerOrAdmin =
+    currentSession && ['Dueño', 'Administradora'].includes(currentSession.role);
+  const canManageStudents =
     currentSession &&
-    ['Coordinadora', 'Director', 'Dueño'].includes(currentSession.role);
+    ['Dueño', 'Administradora', 'Coordinadora', 'Director'].includes(currentSession.role);
+  const canEditRates = isOwnerOrAdmin;
 
+  // Cálculos memorizados
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((s) => {
@@ -660,60 +422,428 @@ function AcademiaGMCApp() {
   }, [students, searchQuery, campusFilter]);
 
   const totalEurProjected = useMemo(
-    () => students.reduce((acc, s) => acc + (parseFloat(s.tuitionEur) || 0), 0),
+    () => students.reduce((acc, s) => acc + getStudentTotalTuitionEur(s), 0),
     [students]
   );
 
+  const totalEurPaid = useMemo(
+    () =>
+      students
+        .filter((s) => s.tuitionPaid)
+        .reduce((acc, s) => acc + getStudentTotalTuitionEur(s), 0),
+    [students]
+  );
+
+  const totalStorePaidUsd = useMemo(
+    () =>
+      storeOrders
+        .filter((o) => o.paid)
+        .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0),
+    [storeOrders]
+  );
+
+  const totalExpensesUsd = useMemo(
+    () => expenses.reduce((acc, e) => acc + (parseFloat(e.amountUsd) || 0), 0),
+    [expenses]
+  );
+
+  const netBalanceBs = useMemo(
+    () => totalEurPaid * eurRate + totalStorePaidUsd * usdRate - totalExpensesUsd * usdRate,
+    [totalEurPaid, totalStorePaidUsd, totalExpensesUsd, eurRate, usdRate]
+  );
+
+  const getStudentStoreDebt = (studentId) =>
+    storeOrders
+      .filter((o) => o.studentId === studentId && !o.paid)
+      .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
+
+  // Autenticación
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const u = users.find(
+      (usr) =>
+        usr.username.toLowerCase() === loginForm.username.trim().toLowerCase() &&
+        usr.pin === loginForm.pin.trim()
+    );
+    if (!u) {
+      setLoginError('Usuario o PIN incorrecto.');
+      return;
+    }
+    setLoginError('');
+    setCurrentSession(u);
+    setAccountForm({ username: u.username, pin: u.pin });
+    if (['Coordinadora', 'Director'].includes(u.role)) {
+      setActiveTab('schedules');
+    } else {
+      setActiveTab('students');
+    }
+    showToast(`Bienvenido/a, ${u.name}`);
+  };
+
+  const handleLogout = () => {
+    setCurrentSession(null);
+    setLoginForm({ username: '', pin: '' });
+    setLoginError('');
+    setSelectedStudentDetail(null);
+    setShowAccountModal(false);
+    setShowAddStudentModal(false);
+    setEditingStudent(null);
+  };
+
+  const handleSaveSecondPlan = (studentId) => {
+    const nextStudents = students.map((st) => {
+      if (st.id !== studentId) return st;
+      return {
+        ...st,
+        secondaryPlan: {
+          type: secondPlanForm.type,
+          planType: secondPlanForm.planType,
+          daysPerWeek: parseInt(secondPlanForm.daysPerWeek, 10) || 1,
+          scheduleText: secondPlanForm.scheduleText.trim(),
+          tuitionEur: parseFloat(secondPlanForm.tuitionEur) || 0
+        }
+      };
+    });
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    const target = nextStudents.find((s) => s.id === studentId);
+    if (target) {
+      addAudit(
+        `Agregó segundo plan (${secondPlanForm.type} - ${secondPlanForm.planType}) a ${target.name}.`
+      );
+    }
+    setShowSecondPlanForm(false);
+    showToast('Segundo plan agregado.');
+  };
+
+  const handleRemoveSecondPlan = (studentId) => {
+    const nextStudents = students.map((st) => {
+      if (st.id !== studentId) return st;
+      const { secondaryPlan, ...rest } = st;
+      return rest;
+    });
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    const target = students.find((s) => s.id === studentId);
+    if (target) addAudit(`Quitó el segundo plan de ${target.name}.`);
+    showToast('Segundo plan eliminado.');
+  };
+
+  const handleSaveAccount = (e) => {
+    e.preventDefault();
+    if (!accountForm.username.trim() || !accountForm.pin.trim()) {
+      showToast('Completa usuario y PIN.', 'error');
+      return;
+    }
+    const nextUsers = users.map((u) =>
+      u.id === currentSession.id
+        ? { ...u, username: accountForm.username.trim(), pin: accountForm.pin.trim() }
+        : u
+    );
+    setUsers(nextUsers);
+    setCurrentSession({
+      ...currentSession,
+      username: accountForm.username.trim(),
+      pin: accountForm.pin.trim()
+    });
+    syncToCloud({ users: nextUsers });
+    addAudit('Actualizó sus credenciales de acceso.');
+    setShowAccountModal(false);
+    showToast('Credenciales actualizadas.');
+  };
+
+  // Gestión de Tenistas
+  const handleCreateStudent = (e) => {
+    e.preventDefault();
+    if (!newStudentForm.name.trim()) {
+      showToast('Ingresa el nombre del tenista o atleta.', 'error');
+      return;
+    }
+    const created = {
+      id: `stu-${Date.now()}`,
+      ...newStudentForm,
+      name: newStudentForm.name.trim(),
+      tuitionEur: parseFloat(newStudentForm.tuitionEur) || 0,
+      tuitionPaid: false
+    };
+    const nextStudents = [created, ...students];
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    addAudit(`Agregó a ${created.name} (${created.planType}, ${created.daysPerWeek} d/sem).`);
+    setShowAddStudentModal(false);
+    setNewStudentForm({
+      name: '',
+      phone: '',
+      type: 'Tenis',
+      campus: 'Sede Parque El Retiro',
+      level: 'Principiante',
+      planType: 'Grupo de 4',
+      daysPerWeek: 2,
+      tuitionEur: 50,
+      dependencyType: 'Independiente',
+      tutorName: '',
+      tutorPhone: '',
+      notes: ''
+    });
+    showToast('Tenista agregado correctamente.');
+  };
+
+  const handleSaveEditStudent = (e) => {
+    e.preventDefault();
+    if (!editingStudent?.name?.trim()) return;
+    const nextStudents = students.map((s) =>
+      s.id === editingStudent.id
+        ? { ...editingStudent, tuitionEur: parseFloat(editingStudent.tuitionEur) || 0 }
+        : s
+    );
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    addAudit(`Editó la ficha de ${editingStudent.name}.`);
+    setEditingStudent(null);
+    showToast('Ficha actualizada.');
+  };
+
+  const handleDeleteStudent = (id) => {
+    const target = students.find((s) => s.id === id);
+    const nextStudents = students.filter((s) => s.id !== id);
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    if (target) addAudit(`Eliminó la ficha de ${target.name}.`);
+    showToast('Tenista eliminado.');
+  };
+
+  const handleToggleTuition = (id) => {
+    const nextStudents = students.map((s) =>
+      s.id === id ? { ...s, tuitionPaid: !s.tuitionPaid } : s
+    );
+    setStudents(nextStudents);
+    syncToCloud({ students: nextStudents });
+    const target = nextStudents.find((s) => s.id === id);
+    if (target) {
+      addAudit(
+        `Marcó mensualidad de ${target.name} como ${target.tuitionPaid ? 'Pagada' : 'Pendiente'}.`
+      );
+    }
+  };
+
+  // Gestión de Horarios (solo Coordinadora y Director)
+  const handleAssignStudentToSlot = (campus, day, hour, studentId) => {
+    if (!canManageSchedules || !studentId) return;
+    const existing = schedules.find(
+      (sc) => sc.campus === campus && sc.day === day && sc.hour === hour
+    );
+    let nextSchedules;
+    if (existing) {
+      if (existing.studentIds.includes(studentId)) return;
+      nextSchedules = schedules.map((sc) =>
+        sc.id === existing.id ? { ...sc, studentIds: [...sc.studentIds, studentId] } : sc
+      );
+    } else {
+      nextSchedules = [
+        ...schedules,
+        {
+          id: `sch-${Date.now()}`,
+          campus,
+          day,
+          hour,
+          studentIds: [studentId]
+        }
+      ];
+    }
+    setSchedules(nextSchedules);
+    syncToCloud({ schedules: nextSchedules });
+    const st = students.find((s) => s.id === studentId);
+    addAudit(`Asignó a ${st?.name || 'tenista'} en ${campus} (${day} ${hour}).`);
+    showToast('Tenista asignado al horario.');
+  };
+
+  const handleRemoveStudentFromSlot = (campus, day, hour, studentId) => {
+    if (!canManageSchedules) return;
+    const nextSchedules = schedules
+      .map((sc) => {
+        if (sc.campus === campus && sc.day === day && sc.hour === hour) {
+          return { ...sc, studentIds: sc.studentIds.filter((id) => id !== studentId) };
+        }
+        return sc;
+      })
+      .filter((sc) => sc.studentIds.length > 0);
+    setSchedules(nextSchedules);
+    syncToCloud({ schedules: nextSchedules });
+    const st = students.find((s) => s.id === studentId);
+    addAudit(`Quitó a ${st?.name || 'tenista'} de ${campus} (${day} ${hour}).`);
+  };
+
+  // Gestión de Tienda / Inventario
+  const handleAddProduct = (e) => {
+    e.preventDefault();
+    if (!newProductForm.name.trim()) return;
+    const created = {
+      id: `prod-${Date.now()}`,
+      name: newProductForm.name.trim(),
+      priceUsd: parseFloat(newProductForm.priceUsd) || 0,
+      stock: parseInt(newProductForm.stock, 10) || 0,
+      campus: storeCampusFilter
+    };
+    const nextProducts = [created, ...products];
+    setProducts(nextProducts);
+    syncToCloud({ products: nextProducts });
+    addAudit(`Agregó producto: ${created.name} (${storeCampusFilter}).`);
+    setNewProductForm({ name: '', priceUsd: '', stock: '' });
+    showToast(`Producto agregado en ${storeCampusFilter}.`);
+  };
+
+  const handleAdjustStock = (id, delta) => {
+    const nextProducts = products.map((p) =>
+      p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p
+    );
+    setProducts(nextProducts);
+    syncToCloud({ products: nextProducts });
+  };
+
+  const handleCreateStoreOrder = (e) => {
+    e.preventDefault();
+    const student = students.find((s) => s.id === newOrderForm.studentId);
+    const product = products.find((p) => p.id === newOrderForm.productId);
+    const qty = Math.max(1, parseInt(newOrderForm.qty, 10) || 1);
+    if (!student || !product) {
+      showToast('Selecciona un tenista y un producto.', 'error');
+      return;
+    }
+    if (product.stock < qty) {
+      showToast('Stock insuficiente para esa cantidad.', 'error');
+      return;
+    }
+    const nextProducts = products.map((p) =>
+      p.id === product.id ? { ...p, stock: p.stock - qty } : p
+    );
+    const order = {
+      id: `ord-${Date.now()}`,
+      studentId: student.id,
+      productId: product.id,
+      productName: product.name,
+      campus: product.campus || storeCampusFilter,
+      qty,
+      totalUsd: parseFloat((product.priceUsd * qty).toFixed(2)),
+      paid: Boolean(newOrderForm.paid),
+      date: new Date().toLocaleDateString('es-VE')
+    };
+    const nextOrders = [order, ...storeOrders];
+    setProducts(nextProducts);
+    setStoreOrders(nextOrders);
+    syncToCloud({ products: nextProducts, storeOrders: nextOrders });
+    addAudit(
+      `Registró consumo de ${qty}x ${product.name} (${order.campus}) para ${student.name} - ${order.paid ? 'Pagado' : 'Pendiente'}.`
+    );
+    setNewOrderForm({ studentId: '', productId: '', qty: 1, paid: false });
+    showToast('Consumo registrado.');
+  };
+
+  const handleToggleStoreOrderPaid = (orderId) => {
+    const nextOrders = storeOrders.map((o) =>
+      o.id === orderId ? { ...o, paid: !o.paid } : o
+    );
+    setStoreOrders(nextOrders);
+    syncToCloud({ storeOrders: nextOrders });
+  };
+
+  // Gastos, Interesados y Asistencia Staff
+  const handleAddExpense = (e) => {
+    e.preventDefault();
+    if (!newExpenseForm.description.trim()) return;
+    const created = {
+      id: `exp-${Date.now()}`,
+      description: newExpenseForm.description.trim(),
+      category: newExpenseForm.category,
+      amountUsd: parseFloat(newExpenseForm.amountUsd) || 0,
+      date: new Date().toLocaleDateString('es-VE')
+    };
+    const nextExpenses = [created, ...expenses];
+    setExpenses(nextExpenses);
+    syncToCloud({ expenses: nextExpenses });
+    addAudit(`Registró gasto: ${created.description} ($${created.amountUsd}).`);
+    setNewExpenseForm({ description: '', category: 'Canchas', amountUsd: '' });
+    showToast('Gasto registrado.');
+  };
+
+  const handleAddLead = (e) => {
+    e.preventDefault();
+    if (!newLeadForm.name.trim()) return;
+    const created = {
+      id: `lead-${Date.now()}`,
+      ...newLeadForm,
+      name: newLeadForm.name.trim(),
+      status: 'Nuevo'
+    };
+    const nextLeads = [created, ...leads];
+    setLeads(nextLeads);
+    syncToCloud({ leads: nextLeads });
+    addAudit(`Registró interesado: ${created.name}.`);
+    setNewLeadForm({ name: '', phone: '', campus: 'Sede Parque El Retiro', interest: '' });
+    showToast('Interesado agregado.');
+  };
+
+  const handleAddStaffAttendance = (e) => {
+    e.preventDefault();
+    const created = {
+      id: `att-${Date.now()}`,
+      ...newAttendanceForm,
+      date: new Date().toLocaleDateString('es-VE')
+    };
+    const nextAtt = [created, ...staffAttendance];
+    setStaffAttendance(nextAtt);
+    syncToCloud({ staffAttendance: nextAtt });
+    addAudit(`Asistencia staff: ${created.staffName} - ${created.status}.`);
+    setNewAttendanceForm({ staffName: 'Hector Miranda', status: 'Presente', note: '' });
+    showToast('Asistencia registrada.');
+  };
+
+  // ==========================================
+  // Pantalla de Inicio de Sesión
+  // ==========================================
   if (!currentSession) {
     return (
       <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-[#fbbf24]/40">
-          <div className="bg-[#0f172a] px-6 py-6 text-center border-b border-[#fbbf24]/30">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#fbbf24] text-[#0f172a] mb-3">
-              <ShieldCheck className="w-6 h-6" />
+        <div className="max-w-sm w-full bg-white rounded-3xl p-6 shadow-2xl border border-[#fbbf24]/30 space-y-5">
+          <div className="text-center space-y-1">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#0f172a] text-[#fbbf24] font-black text-xl shadow">
+              GMC
             </div>
-            <h1 className="text-xl font-extrabold text-white tracking-tight">
-              Academia de Tenis GMC
-            </h1>
-            <p className="text-xs text-[#fbbf24] font-semibold mt-1">
-              Acceso Individual del Equipo
-            </p>
+            <h1 className="text-xl font-black text-[#0f172a]">Academia de Tenis GMC</h1>
+            <p className="text-xs text-slate-500">Ingresa con tu usuario y PIN personal</p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-6 space-y-4">
+          <form onSubmit={handleLogin} className="space-y-3 text-xs">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Usuario</label>
+              <label className="block font-bold text-slate-700 mb-1">Usuario</label>
               <input
                 type="text"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                placeholder="Ej. judith"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f172a]"
+                value={loginForm.username}
+                onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
+                placeholder="ej: judith"
+                className="w-full p-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">PIN / Contraseña</label>
+              <label className="block font-bold text-slate-700 mb-1">PIN</label>
               <input
                 type="password"
-                value={loginPin}
-                onChange={(e) => setLoginPin(e.target.value)}
+                value={loginForm.pin}
+                onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })}
                 placeholder="••••"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f172a]"
+                className="w-full p-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
               />
             </div>
-
             {loginError && (
-              <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{loginError}</span>
+              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 font-semibold text-center">
+                {loginError}
               </div>
             )}
-
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm hover:bg-slate-800 transition cursor-pointer"
+              className="w-full py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm hover:bg-slate-800 cursor-pointer flex items-center justify-center gap-2"
             >
-              Iniciar Sesión
+              <Lock className="w-4 h-4" />
+              Entrar al Panel
             </button>
           </form>
         </div>
@@ -721,67 +851,77 @@ function AcademiaGMCApp() {
     );
   }
 
+  // ==========================================
+  // Interfaz Principal
+  // ==========================================
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
-      {/* Encabezado */}
-      <header className="bg-[#0f172a] text-white sticky top-0 z-30 border-b border-[#fbbf24]/30">
+    <div className="min-h-screen bg-slate-100 text-slate-900 pb-10">
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 ${
+            toast.type === 'error' ? 'bg-rose-600 text-white' : 'bg-[#0f172a] text-[#fbbf24]'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4" />
+          {toast.msg}
+        </div>
+      )}
+
+      {/* Header */}
+      <header className="bg-[#0f172a] text-white border-b border-[#fbbf24]/30 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#fbbf24] text-[#0f172a] font-black flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#fbbf24] text-[#0f172a] font-black flex items-center justify-center text-sm">
               GMC
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-base leading-tight">Academia de Tenis GMC</h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-[#fbbf24] border border-[#fbbf24]/30">
-                  {cloudStatus === 'Nube activa' ? (
-                    <Cloud className="w-3 h-3" />
-                  ) : (
-                    <HardDrive className="w-3 h-3" />
-                  )}
-                  {cloudStatus}
+              <h1 className="font-black text-sm sm:text-base leading-tight">
+                Academia de Tenis GMC
+              </h1>
+              <div className="flex items-center gap-2 text-[11px] text-slate-300">
+                <span>
+                  {currentSession.name} •{' '}
+                  <strong className="text-[#fbbf24]">{currentSession.role}</strong>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                    cloudStatus === 'cloud'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-slate-700 text-slate-300'
+                  }`}
+                >
+                  {cloudStatus === 'cloud' ? 'Nube activa' : 'Modo local'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300">
-                {currentSession.name} • <span className="text-[#fbbf24]">{currentSession.role}</span>
-              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={openAccountModal}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer"
+              onClick={() => {
+                setAccountForm({ username: currentSession.username, pin: currentSession.pin });
+                setShowAccountModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
             >
-              <UserCog className="w-4 h-4 text-[#fbbf24]" />
-              Mi cuenta
+              <Settings className="w-3.5 h-3.5 text-[#fbbf24]" />
+              <span className="hidden sm:inline">Mi cuenta</span>
             </button>
             <button
               type="button"
-              onClick={() => setCurrentSession(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#fbbf24] hover:bg-amber-300 text-xs font-extrabold text-[#0f172a] cursor-pointer"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-xs font-bold cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
-              Salir
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Salir</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Toast */}
-      {toast && (
-        <div
-          className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold ${
-            toast.isError ? 'bg-rose-700 text-white' : 'bg-[#0f172a] text-[#fbbf24] border border-[#fbbf24]/40'
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{toast.text}</span>
-        </div>
-      )}
-
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-5">
+      <main className="max-w-7xl mx-auto px-4 pt-4 space-y-4">
         {/* KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="bg-white rounded-2xl p-4 border border-slate-200">
@@ -789,7 +929,9 @@ function AcademiaGMCApp() {
             <div className="text-2xl font-black text-[#0f172a] mt-1">{students.length}</div>
           </div>
           <div className="bg-white rounded-2xl p-4 border border-slate-200">
-            <div className="text-xs text-slate-500 font-semibold">Mensualidades Proyectadas (€)</div>
+            <div className="text-xs text-slate-500 font-semibold">
+              Mensualidades Proyectadas (€)
+            </div>
             <div className="text-2xl font-black text-[#0f172a] mt-1">
               €{totalEurProjected.toFixed(0)}
             </div>
@@ -800,7 +942,44 @@ function AcademiaGMCApp() {
           </div>
         </div>
 
-        {/* Pestañas */}
+        {/* Balance Financiero Global (Dueño y Administradora) */}
+        {isOwnerOrAdmin && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-[#0f172a] text-white rounded-2xl p-4 border border-[#fbbf24]/30">
+              <div className="text-[11px] text-[#fbbf24] font-bold">Ingresos Cobrados</div>
+              <div className="text-lg font-black mt-1">
+                €{totalEurPaid.toFixed(0)} + ${totalStorePaidUsd.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Bs. {(totalEurPaid * eurRate + totalStorePaidUsd * usdRate).toFixed(2)}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl p-4 border border-slate-200">
+              <div className="text-[11px] text-rose-700 font-bold">Gastos Totales</div>
+              <div className="text-lg font-black text-rose-700 mt-1">
+                ${totalExpensesUsd.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Bs. {(totalExpensesUsd * usdRate).toFixed(2)}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl p-4 border border-slate-200">
+              <div className="text-[11px] text-emerald-700 font-bold">Balance Neto (Bs.)</div>
+              <div
+                className={`text-lg font-black mt-1 ${
+                  netBalanceBs >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                }`}
+              >
+                Bs. {netBalanceBs.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Ref. USD: ${(usdRate > 0 ? netBalanceBs / usdRate : 0).toFixed(2)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Navegación por pestañas */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -835,7 +1014,7 @@ function AcademiaGMCApp() {
                 : 'bg-white text-slate-700 border border-slate-200'
             }`}
           >
-            <CreditCard className="w-4 h-4" />
+            <DollarSign className="w-4 h-4" />
             Tarifario y Tasas
           </button>
           <button
@@ -850,18 +1029,20 @@ function AcademiaGMCApp() {
             <ShoppingBag className="w-4 h-4" />
             Tienda / Inventario
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('expenses')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
-              activeTab === 'expenses'
-                ? 'bg-[#0f172a] text-[#fbbf24]'
-                : 'bg-white text-slate-700 border border-slate-200'
-            }`}
-          >
-            <Receipt className="w-4 h-4" />
-            Gastos
-          </button>
+          {isOwnerOrAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('expenses')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+                activeTab === 'expenses'
+                  ? 'bg-[#0f172a] text-[#fbbf24]'
+                  : 'bg-white text-slate-700 border border-slate-200'
+              }`}
+            >
+              <Receipt className="w-4 h-4" />
+              Gastos
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('leads')}
@@ -886,69 +1067,98 @@ function AcademiaGMCApp() {
             <ClipboardCheck className="w-4 h-4" />
             Asistencia Staff
           </button>
+          {isOwnerOrAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('audit')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+                activeTab === 'audit'
+                  ? 'bg-[#0f172a] text-[#fbbf24]'
+                  : 'bg-white text-slate-700 border border-slate-200'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Auditoría
+            </button>
+          )}
         </div>
 
-        {/* Pestaña Tenistas y Atletas */}
+        {/* ==========================================
+            PESTAÑA: TENISTAS Y ATLETAS
+        ========================================== */}
         {activeTab === 'students' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-1 flex-col sm:flex-row gap-2">
+              <div className="flex flex-col sm:flex-row gap-2 flex-1">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    placeholder="Buscar por nombre, plan o nivel..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar por nombre, plan o nivel..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f172a]"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
                 <select
                   value={campusFilter}
                   onChange={(e) => setCampusFilter(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                  className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                 >
                   <option value="Todas">Todas las sedes</option>
-                  <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
-                  <option value="La Casona">La Casona</option>
+                  {CAMPUSES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddStudentModal(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-xs hover:bg-slate-800 cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                Nuevo Tenista / Atleta
-              </button>
+              {canManageStudents && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddStudentModal(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-xs hover:bg-slate-800 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  Nuevo Tenista / Atleta
+                </button>
+              )}
             </div>
 
             {filteredStudents.length === 0 ? (
               <div className="text-center py-8 text-xs text-slate-500">
-                No hay tenistas o atletas que coincidan con la búsqueda.
+                No se encontraron tenistas o atletas.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredStudents.map((s) => (
-                  <div
-                    key={s.id}
-                    className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-3"
-                  >
-                    <div className="space-y-1.5">
+                {filteredStudents.map((s) => {
+                  const storeDebt = getStudentStoreDebt(s.id);
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => {
+                        setSelectedStudentDetail(s);
+                        setStudentDetailTab('ficha');
+                      }}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:border-[#fbbf24] hover:shadow-sm transition cursor-pointer space-y-2"
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-extrabold text-sm text-[#0f172a]">{s.name}</div>
                           <div className="text-[11px] text-slate-600">
                             {s.type} • {s.level} • {s.campus}
                           </div>
-                          {s.phone && (
-                            <div className="text-[11px] text-slate-500">{s.phone}</div>
-                          )}
+                          {s.phone && <div className="text-[11px] text-slate-500">{s.phone}</div>}
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleToggleTuition(s.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 ${
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (canManageStudents) handleToggleTuition(s.id);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                            canManageStudents ? 'cursor-pointer' : 'cursor-default'
+                          } ${
                             s.tuitionPaid
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-rose-100 text-rose-800'
@@ -958,220 +1168,657 @@ function AcademiaGMCApp() {
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
                         <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
-                          {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} día(s)/sem
+                          {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
+                          {s.secondaryPlan ? ' + 2do plan' : ''}
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold">
-                          €{s.tuitionEur} (Bs. {((parseFloat(s.tuitionEur) || 0) * eurRate).toFixed(2)})
+                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-800">
+                          €{getStudentTotalTuitionEur(s)} (Bs.{' '}
+                          {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-800">
+                          €{s.tuitionEur} (Bs. {(s.tuitionEur * eurRate).toFixed(2)})
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-bold">
+                          Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
                         </span>
                       </div>
 
-                      {s.notes && (
-                        <div className="text-[11px] text-slate-500 italic pt-0.5">{s.notes}</div>
+                      {canManageStudents && (
+                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                          <span className="text-[10px] text-slate-400 mr-auto font-semibold">
+                            Toca la tarjeta para ver status completo
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingStudent(s);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Editar
+                          </button>
+                          {isOwnerOrAdmin && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteStudent(s.id);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Eliminar
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setEditingStudent(s)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStudent(s.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Eliminar
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         )}
 
-        {/* Pestaña Horarios y Grupos */}
+        {/* ==========================================
+            PESTAÑA: HORARIOS Y GRUPOS
+        ========================================== */}
         {activeTab === 'schedules' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            {canManageSchedules ? (
-              <form onSubmit={handleAddSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
-                <select
-                  value={newSchedule.day}
-                  onChange={(e) => setNewSchedule({ ...newSchedule, day: e.target.value })}
-                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                >
-                  {DAYS_OF_WEEK.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  placeholder="Hora (ej. 04:00 PM)"
-                  value={newSchedule.time}
-                  onChange={(e) => setNewSchedule({ ...newSchedule, time: e.target.value })}
-                  className="p-2.5 rounded-xl border border-slate-300"
-                />
-                <select
-                  value={newSchedule.campus}
-                  onChange={(e) => setNewSchedule({ ...newSchedule, campus: e.target.value })}
-                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                >
-                  <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
-                  <option value="La Casona">La Casona</option>
-                </select>
-                <select
-                  value={newSchedule.planType}
-                  onChange={(e) => setNewSchedule({ ...newSchedule, planType: e.target.value })}
-                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                >
-                  <option value="Grupo de 6">Grupo de 6</option>
-                  <option value="Grupo de 4">Grupo de 4</option>
-                  <option value="Pareja (2 personas)">Pareja (2 personas)</option>
-                  <option value="Individual">Individual</option>
-                </select>
-                <select
-                  value={newSchedule.coach}
-                  onChange={(e) => setNewSchedule({ ...newSchedule, coach: e.target.value })}
-                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                >
-                  <option value="Hector Miranda">Hector Miranda</option>
-                  <option value="Rafael Fuenmayor">Rafael Fuenmayor</option>
-                  <option value="Gabriel Miranda">Gabriel Miranda</option>
-                </select>
-                <button
-                  type="submit"
-                  className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                >
-                  + Bloque
-                </button>
-              </form>
-            ) : (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                Vista de solo lectura. Solo la <strong>Coordinadora</strong>, el <strong>Director</strong> y el <strong>Dueño</strong> pueden crear bloques y asignar tenistas a los horarios.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-[#0f172a]">Horarios y Grupos</h2>
+              <div className="flex flex-wrap gap-2">
+                {CAMPUSES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setScheduleCampusFilter(c)}
+                    className={`px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                      scheduleCampusFilter === c
+                        ? 'bg-[#0f172a] text-[#fbbf24]'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {schedules.map((sch) => (
-                <div key={sch.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-extrabold text-sm text-[#0f172a]">
-                        {sch.day} • {sch.time}
-                      </div>
-                      <div className="text-slate-600">
-                        {sch.campus} • {sch.planType} • Coach: {sch.coach}
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
-                      {sch.studentIds.length} alumno(s)
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="font-semibold text-slate-600 text-[11px]">
-                      {canManageSchedules
-                        ? 'Asignar o quitar tenistas en este horario:'
-                        : 'Tenistas asignados:'}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {canManageSchedules ? (
-                        students.map((st) => {
-                          const isIn = sch.studentIds.includes(st.id);
-                          return (
-                            <button
-                              key={st.id}
-                              type="button"
-                              onClick={() => handleToggleStudentInSchedule(sch.id, st.id)}
-                              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition ${
-                                isIn
-                                  ? 'bg-[#0f172a] text-[#fbbf24]'
-                                  : 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-100'
-                              }`}
-                            >
-                              {isIn ? '✓ ' : '+ '}
-                              {st.name}
-                            </button>
-                          );
-                        })
-                      ) : sch.studentIds.length === 0 ? (
-                        <span className="text-slate-400 italic text-[11px]">
-                          Sin tenistas asignados
-                        </span>
-                      ) : (
-                        sch.studentIds.map((id) => {
-                          const st = students.find((s) => s.id === id);
-                          return st ? (
-                            <span
-                              key={id}
-                              className="px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold text-[11px]"
-                            >
-                              {st.name}
-                            </span>
-                          ) : null;
-                        })
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse min-w-[700px]">
+                <thead>
+                  <tr className="bg-[#0f172a] text-[#fbbf24]">
+                    <th className="p-2 text-left border border-slate-700 w-24">Hora</th>
+                    {DAYS.map((day) => (
+                      <th key={day} className="p-2 text-center border border-slate-700">
+                        {day}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {HOURS.map((hour) => (
+                    <tr key={hour} className="border-b border-slate-200">
+                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200 whitespace-nowrap">
+                        {hour}
+                      </td>
+                      {DAYS.map((day) => {
+                        const slot = schedules.find(
+                          (sc) =>
+                            sc.campus === scheduleCampusFilter &&
+                            sc.day === day &&
+                            sc.hour === hour
+                        );
+                        const slotStudents = (slot?.studentIds || [])
+                          .map((id) => students.find((s) => s.id === id))
+                          .filter(Boolean);
+                        return (
+                          <td
+                            key={`${day}-${hour}`}
+                            className="p-1.5 border border-slate-200 align-top min-w-[110px]"
+                          >
+                            <div className="space-y-1">
+                              {slotStudents.map((st) => (
+                                <div
+                                  key={st.id}
+                                  className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-[#0f172a] text-[10px] font-bold"
+                                >
+                                  <span className="truncate">{st.name}</span>
+                                  {canManageSchedules && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRemoveStudentFromSlot(
+                                          scheduleCampusFilter,
+                                          day,
+                                          hour,
+                                          st.id
+                                        )
+                                      }
+                                      className="text-rose-700 hover:text-rose-900 cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                              {canManageSchedules && (
+                                <select
+                                  value=""
+                                  onChange={(e) =>
+                                    handleAssignStudentToSlot(
+                                      scheduleCampusFilter,
+                                      day,
+                                      hour,
+                                      e.target.value
+                                    )
+                                  }
+                                  className="w-full p-1 rounded border border-slate-300 bg-white text-[10px]"
+                                >
+                                  <option value="">+ Asignar</option>
+                                  {students.map((st) => (
+                                    <option key={st.id} value={st.id}>
+                                      {st.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
 
-        {/* Pestaña Gastos */}
-        {activeTab === 'expenses' && (
+        {/* ==========================================
+            PESTAÑA: TARIFARIO Y TASAS
+        ========================================== */}
+        {activeTab === 'rates' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <h2 className="font-extrabold text-sm text-[#0f172a]">Tarifario y Tasas de Cambio</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <label className="font-bold text-slate-700">Tasa Euro (Bs. / €)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  disabled={!canEditRates}
+                  value={eurRate}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value) || 0;
+                    setEurRate(v);
+                    syncToCloud({ eurRate: v });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                />
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <label className="font-bold text-slate-700">Tasa Dólar (Bs. / $)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  disabled={!canEditRates}
+                  value={usdRate}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value) || 0;
+                    setUsdRate(v);
+                    syncToCloud({ usdRate: v });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#0f172a] text-[#fbbf24]">
+                    <th className="p-2 text-left border border-slate-700">Plan</th>
+                    {[1, 2, 3, 4, 5].map((d) => (
+                      <th key={d} className="p-2 text-center border border-slate-700">
+                        {d} {d === 1 ? 'día' : 'días'}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(TRAINING_PLAN_RATES_EUR).map(([planName, table]) => (
+                    <tr key={planName} className="border-b border-slate-200">
+                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200">
+                        {planName}
+                      </td>
+                      {[1, 2, 3, 4, 5].map((d) => (
+                        <td key={d} className="p-2 text-center border border-slate-200">
+                          <div className="font-black text-[#0f172a]">€{table[d]}</div>
+                          <div className="text-[10px] text-slate-500">
+                            Bs. {(table[d] * eurRate).toFixed(2)}
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==========================================
+            PESTAÑA: TIENDA / INVENTARIO
+        ========================================== */}
+        {activeTab === 'store' && (() => {
+          const campusProducts = products.filter(
+            (p) => (p.campus || 'Sede Parque El Retiro') === storeCampusFilter
+          );
+          const totalUnits = campusProducts.reduce((acc, p) => acc + (p.stock || 0), 0);
+          const lowStockCount = campusProducts.filter((p) => (p.stock || 0) <= 5).length;
+          const todayStr = new Date().toLocaleDateString('es-VE');
+          const filteredOrders = storeOrders.filter((o) => {
+            const matchToday = storeOrdersView === 'all' || o.date === todayStr;
+            const matchCampus =
+              !storeOrdersOnlyCampus ||
+              (o.campus || 'Sede Parque El Retiro') === storeCampusFilter;
+            return matchToday && matchCampus;
+          });
+          const ordersTotalUsd = filteredOrders.reduce(
+            (acc, o) => acc + (parseFloat(o.totalUsd) || 0),
+            0
+          );
+          const ordersPaidUsd = filteredOrders
+            .filter((o) => o.paid)
+            .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
+          const ordersPendingUsd = ordersTotalUsd - ordersPaidUsd;
+
+          return (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-5">
+              {/* Selector grande de sede */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {CAMPUSES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setStoreCampusFilter(c)}
+                    className={`py-3 px-4 rounded-2xl text-sm font-black transition cursor-pointer border ${
+                      storeCampusFilter === c
+                        ? 'bg-[#0f172a] text-[#fbbf24] border-[#0f172a] shadow'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+
+              {/* Resumen del inventario de la sede */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500 font-semibold">Artículos en {storeCampusFilter}</div>
+                  <div className="text-xl font-black text-[#0f172a]">{campusProducts.length}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500 font-semibold">Unidades totales</div>
+                  <div className="text-xl font-black text-[#0f172a]">{totalUnits}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <div className="text-amber-800 font-semibold">Stock bajo (≤ 5)</div>
+                  <div className="text-xl font-black text-amber-800">{lowStockCount}</div>
+                </div>
+              </div>
+
+              {/* Formulario de agregar producto (Administradora / Judith) */}
+              {canManageInventory && (
+                <form
+                  onSubmit={handleAddProduct}
+                  className="p-3 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs"
+                >
+                  <input
+                    type="text"
+                    placeholder={`Nuevo producto (${storeCampusFilter})`}
+                    value={newProductForm.name}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, name: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="Precio ($)"
+                    value={newProductForm.priceUsd}
+                    onChange={(e) =>
+                      setNewProductForm({ ...newProductForm, priceUsd: e.target.value })
+                    }
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Stock inicial"
+                    value={newProductForm.stock}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, stock: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                  >
+                    + Agregar producto
+                  </button>
+                </form>
+              )}
+
+              {/* Tarjetas de inventario */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                {campusProducts.length === 0 ? (
+                  <div className="col-span-full text-center py-6 text-slate-500">
+                    No hay productos registrados en {storeCampusFilter}.
+                  </div>
+                ) : (
+                  campusProducts.map((p) => {
+                    const statusLabel =
+                      p.stock <= 0 ? 'Agotado' : p.stock <= 5 ? 'Stock bajo' : 'Disponible';
+                    const statusClass =
+                      p.stock <= 0
+                        ? 'bg-rose-100 text-rose-800'
+                        : p.stock <= 5
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-emerald-100 text-emerald-800';
+                    return (
+                      <div
+                        key={p.id}
+                        className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-black text-sm text-[#0f172a]">{p.name}</div>
+                            <div className="text-[11px] font-bold text-slate-600">
+                              ${p.priceUsd.toFixed(2)} • Bs. {(p.priceUsd * usdRate).toFixed(2)}
+                            </div>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                          <div className="text-xs font-bold text-slate-700">
+                            Stock: <span className="text-base font-black text-[#0f172a]">{p.stock}</span>
+                          </div>
+                          {canManageInventory && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustStock(p.id, -1)}
+                                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 font-black text-base cursor-pointer"
+                              >
+                                −
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustStock(p.id, 1)}
+                                className="w-8 h-8 rounded-lg bg-[#0f172a] text-[#fbbf24] hover:bg-slate-800 font-black text-base cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Registrar venta / consumo (Coordinadora / Margaret) */}
+              {canRegisterStoreSale && (
+                <form
+                  onSubmit={handleCreateStoreOrder}
+                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs"
+                >
+                  <div className="font-black text-sm text-[#0f172a]">
+                    Registrar Consumo / Venta ({storeCampusFilter})
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    <select
+                      value={newOrderForm.studentId}
+                      onChange={(e) =>
+                        setNewOrderForm({ ...newOrderForm, studentId: e.target.value })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">Selecciona tenista...</option>
+                      {students.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newOrderForm.productId}
+                      onChange={(e) =>
+                        setNewOrderForm({ ...newOrderForm, productId: e.target.value })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">Selecciona producto...</option>
+                      {campusProducts.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (${p.priceUsd.toFixed(2)} - Disp: {p.stock})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      value={newOrderForm.qty}
+                      onChange={(e) =>
+                        setNewOrderForm({ ...newOrderForm, qty: parseInt(e.target.value, 10) || 1 })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                      placeholder="Cantidad"
+                    />
+                    <select
+                      value={newOrderForm.paid ? 'paid' : 'pending'}
+                      onChange={(e) =>
+                        setNewOrderForm({ ...newOrderForm, paid: e.target.value === 'paid' })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                    >
+                      <option value="pending">Pendiente</option>
+                      <option value="paid">Pagado</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                    >
+                      Registrar Venta
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Historial de ventas / consumos */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-black text-sm text-[#0f172a]">
+                    Historial de Ventas / Consumos
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setStoreOrdersView('all')}
+                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                        storeOrdersView === 'all'
+                          ? 'bg-[#0f172a] text-[#fbbf24]'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Todas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStoreOrdersView('today')}
+                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                        storeOrdersView === 'today'
+                          ? 'bg-[#0f172a] text-[#fbbf24]'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Solo hoy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStoreOrdersOnlyCampus((prev) => !prev)}
+                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                        storeOrdersOnlyCampus
+                          ? 'bg-[#0f172a] text-[#fbbf24]'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Solo esta sede
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500 font-semibold">Total del listado</div>
+                    <div className="font-black text-[#0f172a]">
+                      ${ordersTotalUsd.toFixed(2)} (Bs. {(ordersTotalUsd * usdRate).toFixed(2)})
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="text-emerald-700 font-semibold">Cobrado</div>
+                    <div className="font-black text-emerald-800">
+                      ${ordersPaidUsd.toFixed(2)} (Bs. {(ordersPaidUsd * usdRate).toFixed(2)})
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                    <div className="text-rose-700 font-semibold">Pendiente por cobrar</div>
+                    <div className="font-black text-rose-800">
+                      ${ordersPendingUsd.toFixed(2)} (Bs. {(ordersPendingUsd * usdRate).toFixed(2)})
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {filteredOrders.length === 0 ? (
+                    <div className="text-center py-6 text-slate-500">
+                      No hay ventas registradas para este filtro.
+                    </div>
+                  ) : (
+                    filteredOrders.map((o) => {
+                      const st = students.find((s) => s.id === o.studentId);
+                      return (
+                        <div
+                          key={o.id}
+                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0f172a]">
+                              {st?.name || 'Tenista'} — {o.qty}x {o.productName}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {o.campus || 'Sede Parque El Retiro'} • {o.date}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="text-right">
+                              <div className="font-black text-[#0f172a]">
+                                ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                Bs. {((parseFloat(o.totalUsd) || 0) * usdRate).toFixed(2)}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canToggleStorePaid}
+                              onClick={() => handleToggleStoreOrderPaid(o.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                                canToggleStorePaid ? 'cursor-pointer' : 'cursor-default'
+                              } ${
+                                o.paid
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {o.paid ? 'Pagado' : 'Pendiente'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ==========================================
+            PESTAÑA: GASTOS
+        ========================================== */}
+        {activeTab === 'expenses' && isOwnerOrAdmin && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <h2 className="font-extrabold text-sm text-[#0f172a]">Gastos Operativos</h2>
             <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
               <input
                 type="text"
-                placeholder="Concepto del gasto"
-                value={newExpense.concept}
-                onChange={(e) => setNewExpense({ ...newExpense, concept: e.target.value })}
+                placeholder="Descripción del gasto"
+                value={newExpenseForm.description}
+                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, description: e.target.value })}
                 className="p-2.5 rounded-xl border border-slate-300"
               />
               <select
-                value={newExpense.campus}
-                onChange={(e) => setNewExpense({ ...newExpense, campus: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                value={newExpenseForm.category}
+                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, category: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white"
               >
-                <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
-                <option value="La Casona">La Casona</option>
+                <option value="Canchas">Canchas</option>
+                <option value="Nómina">Nómina</option>
+                <option value="Material Deportivo">Material Deportivo</option>
+                <option value="Servicios">Servicios</option>
+                <option value="Otros">Otros</option>
               </select>
               <input
                 type="number"
                 step="0.01"
                 placeholder="Monto ($)"
-                value={newExpense.amountUsd}
-                onChange={(e) => setNewExpense({ ...newExpense, amountUsd: e.target.value })}
+                value={newExpenseForm.amountUsd}
+                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, amountUsd: e.target.value })}
                 className="p-2.5 rounded-xl border border-slate-300"
               />
               <button
                 type="submit"
-                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
               >
-                + Registrar Gasto
+                + Registrar gasto
               </button>
             </form>
-
             <div className="space-y-2 text-xs">
-              {expenses.map((exp) => (
-                <div key={exp.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+              {expenses.map((ex) => (
+                <div
+                  key={ex.id}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
+                >
                   <div>
-                    <div className="font-bold text-slate-900">{exp.concept}</div>
-                    <div className="text-slate-500">{exp.campus} • {exp.date}</div>
+                    <div className="font-bold text-[#0f172a]">{ex.description}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {ex.category} • {ex.date}
+                    </div>
                   </div>
-                  <div className="font-black text-rose-700">
-                    ${exp.amountUsd.toFixed(2)} (Bs. {(exp.amountUsd * usdRate).toFixed(2)})
+                  <div className="text-right">
+                    <div className="font-black text-rose-700">${(parseFloat(ex.amountUsd) || 0).toFixed(2)}</div>
+                    <div className="text-[10px] text-slate-500">
+                      Bs. {((parseFloat(ex.amountUsd) || 0) * usdRate).toFixed(2)}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1179,49 +1826,65 @@ function AcademiaGMCApp() {
           </div>
         )}
 
-        {/* Pestaña Interesados */}
+        {/* ==========================================
+            PESTAÑA: INTERESADOS
+        ========================================== */}
         {activeTab === 'leads' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <form onSubmit={handleAddLead} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            <h2 className="font-extrabold text-sm text-[#0f172a]">Interesados / Prospectos</h2>
+            <form onSubmit={handleAddLead} className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
               <input
                 type="text"
                 placeholder="Nombre"
-                value={newLead.name}
-                onChange={(e) => setNewLead({ ...newLead, name: e.target.value })}
+                value={newLeadForm.name}
+                onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
                 className="p-2.5 rounded-xl border border-slate-300"
               />
               <input
                 type="text"
                 placeholder="Teléfono"
-                value={newLead.phone}
-                onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })}
+                value={newLeadForm.phone}
+                onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
                 className="p-2.5 rounded-xl border border-slate-300"
               />
               <select
-                value={newLead.interest}
-                onChange={(e) => setNewLead({ ...newLead, interest: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                value={newLeadForm.campus}
+                onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white"
               >
-                <option value="Tenis">Tenis</option>
-                <option value="GYM GMC">GYM GMC</option>
-                <option value="Ambos">Ambos</option>
+                {CAMPUSES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </select>
+              <input
+                type="text"
+                placeholder="Interés (ej: Tenis Adultos)"
+                value={newLeadForm.interest}
+                onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
               <button
                 type="submit"
-                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
               >
-                + Interesado
+                + Agregar
               </button>
             </form>
-
             <div className="space-y-2 text-xs">
               {leads.map((l) => (
-                <div key={l.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                <div
+                  key={l.id}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
+                >
                   <div>
-                    <div className="font-bold text-slate-900">{l.name}</div>
-                    <div className="text-slate-500">{l.phone} • {l.interest}</div>
+                    <div className="font-bold text-[#0f172a]">{l.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {l.phone} • {l.campus} • {l.interest}
+                    </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#fbbf24]/20 text-[#0f172a] font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[10px]">
                     {l.status}
                   </span>
                 </div>
@@ -1230,325 +1893,874 @@ function AcademiaGMCApp() {
           </div>
         )}
 
-        {/* Pestaña Asistencia Staff */}
+        {/* ==========================================
+            PESTAÑA: ASISTENCIA STAFF
+        ========================================== */}
         {activeTab === 'staff' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <h2 className="font-extrabold text-sm text-[#0f172a]">Asistencia del Staff</h2>
             <form onSubmit={handleAddStaffAttendance} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
               <select
-                value={newAttendance.staffName}
-                onChange={(e) => setNewAttendance({ ...newAttendance, staffName: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                value={newAttendanceForm.staffName}
+                onChange={(e) =>
+                  setNewAttendanceForm({ ...newAttendanceForm, staffName: e.target.value })
+                }
+                className="p-2.5 rounded-xl border border-slate-300 bg-white"
               >
-                {INITIAL_STAFF_ACCOUNTS.map((st) => (
-                  <option key={st.id} value={st.name}>
-                    {st.name} ({st.role})
+                {users.map((u) => (
+                  <option key={u.id} value={u.name}>
+                    {u.name} ({u.role})
                   </option>
                 ))}
               </select>
-              <input
-                type="date"
-                value={newAttendance.date}
-                onChange={(e) => setNewAttendance({ ...newAttendance, date: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
               <select
-                value={newAttendance.status}
-                onChange={(e) => setNewAttendance({ ...newAttendance, status: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                value={newAttendanceForm.status}
+                onChange={(e) =>
+                  setNewAttendanceForm({ ...newAttendanceForm, status: e.target.value })
+                }
+                className="p-2.5 rounded-xl border border-slate-300 bg-white"
               >
                 <option value="Presente">Presente</option>
+                <option value="Ausente">Ausente</option>
                 <option value="Retardo">Retardo</option>
-                <option value="Falta">Falta</option>
               </select>
+              <input
+                type="text"
+                placeholder="Observación"
+                value={newAttendanceForm.note}
+                onChange={(e) =>
+                  setNewAttendanceForm({ ...newAttendanceForm, note: e.target.value })
+                }
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
               <button
                 type="submit"
-                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
               >
-                + Registrar
+                Registrar
               </button>
             </form>
-
             <div className="space-y-2 text-xs">
-              {staffAttendance.map((att) => (
-                <div key={att.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+              {staffAttendance.map((a) => (
+                <div
+                  key={a.id}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
+                >
                   <div>
-                    <div className="font-bold text-slate-900">{att.staffName}</div>
-                    <div className="text-slate-500">{att.date} {att.note ? `• ${att.note}` : ''}</div>
+                    <div className="font-bold text-[#0f172a]">{a.staffName}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {a.date} {a.note ? `• ${a.note}` : ''}
+                    </div>
                   </div>
                   <span
-                    className={`px-2.5 py-1 rounded-lg font-bold ${
-                      att.status === 'Presente'
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[10px] ${
+                      a.status === 'Presente'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : att.status === 'Retardo'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-rose-100 text-rose-800'
+                        : 'bg-rose-100 text-rose-800'
                     }`}
                   >
-                    {att.status}
+                    {a.status}
                   </span>
                 </div>
               ))}
             </div>
           </div>
         )}
+
+        {/* ==========================================
+            PESTAÑA: AUDITORÍA
+        ========================================== */}
+        {activeTab === 'audit' && isOwnerOrAdmin && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <h2 className="font-extrabold text-sm text-[#0f172a]">Registro de Auditoría</h2>
+            {auditLogs.length === 0 ? (
+              <div className="text-xs text-slate-500 py-4 text-center">Aún no hay movimientos registrados.</div>
+            ) : (
+              <div className="space-y-2 text-xs max-h-96 overflow-y-auto">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                    <div className="font-bold text-[#0f172a]">{log.action}</div>
+                    <div className="text-[10px] text-slate-500">
+                      {log.actor} • {log.at}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
-      {/* Modal Nuevo Tenista */}
+      {/* ==========================================
+          MODAL: NUEVO TENISTA / ATLETA
+      ========================================== */}
       {showAddStudentModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreateStudent}
-            className="bg-white rounded-2xl p-5 max-w-md w-full space-y-3 text-xs"
-          >
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm text-[#0f172a]">Nuevo Tenista / Atleta</h3>
-              <button type="button" onClick={() => setShowAddStudentModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
+              <h3 className="font-black text-base text-[#0f172a]">Nuevo Tenista / Atleta</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddStudentModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <input
-              type="text"
-              placeholder="Nombre y apellido"
-              value={newStudentForm.name}
-              onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <input
-              type="text"
-              placeholder="Teléfono"
-              value={newStudentForm.phone}
-              onChange={(e) => setNewStudentForm({ ...newStudentForm, phone: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={newStudentForm.planType}
-                onChange={(e) => {
-                  const nextPlan = e.target.value;
-                  setNewStudentForm((prev) => ({
-                    ...prev,
-                    planType: nextPlan,
-                    tuitionEur: prev.customRateOverride
-                      ? prev.tuitionEur
-                      : getPlanPriceEur(nextPlan, prev.daysPerWeek, planRatesEur)
-                  }));
-                }}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Grupo de 6">Grupo de 6 personas</option>
-                <option value="Grupo de 4">Grupo de 4 personas</option>
-                <option value="Pareja (2 personas)">Pareja (2 personas)</option>
-                <option value="Individual">Plan Individual</option>
-              </select>
-              <select
-                value={newStudentForm.daysPerWeek}
-                onChange={(e) => {
-                  const nextDays = parseInt(e.target.value, 10) || 1;
-                  setNewStudentForm((prev) => ({
-                    ...prev,
-                    daysPerWeek: nextDays,
-                    tuitionEur: prev.customRateOverride
-                      ? prev.tuitionEur
-                      : getPlanPriceEur(prev.planType, nextDays, planRatesEur)
-                  }));
-                }}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value={1}>1 día / semana</option>
-                <option value={2}>2 días / semana</option>
-                <option value={3}>3 días / semana</option>
-                <option value={4}>4 días / semana</option>
-                <option value={5}>5 días / semana</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+            <form onSubmit={handleCreateStudent} className="space-y-3 text-xs">
+              <input
+                type="text"
+                placeholder="Nombre completo"
+                value={newStudentForm.name}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="Teléfono (ej: +58 412 555 0101)"
+                value={newStudentForm.phone}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, phone: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={newStudentForm.type}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, type: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="Tenis">Tenis</option>
+                  <option value="GYM GMC">GYM GMC</option>
+                </select>
+                <select
+                  value={newStudentForm.campus}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, campus: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  {CAMPUSES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <input
                 type="text"
                 placeholder="Nivel / Categoría"
                 value={newStudentForm.level}
                 onChange={(e) => setNewStudentForm({ ...newStudentForm, level: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
+                className="w-full p-2.5 rounded-xl border border-slate-300"
               />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={newStudentForm.planType}
+                  onChange={(e) => {
+                    const nextPlan = e.target.value;
+                    setNewStudentForm({
+                      ...newStudentForm,
+                      planType: nextPlan,
+                      tuitionEur: getPlanPriceEur(nextPlan, newStudentForm.daysPerWeek)
+                    });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newStudentForm.daysPerWeek}
+                  onChange={(e) => {
+                    const nextDays = parseInt(e.target.value, 10) || 1;
+                    setNewStudentForm({
+                      ...newStudentForm,
+                      daysPerWeek: nextDays,
+                      tuitionEur: getPlanPriceEur(newStudentForm.planType, nextDays)
+                    });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  {[1, 2, 3, 4, 5].map((d) => (
+                    <option key={d} value={d}>
+                      {d} {d === 1 ? 'día / semana' : 'días / semana'}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <input
                 type="number"
                 step="0.01"
                 placeholder="Mensualidad (€)"
                 value={newStudentForm.tuitionEur}
                 onChange={(e) =>
-                  setNewStudentForm({
-                    ...newStudentForm,
-                    customRateOverride: true,
-                    tuitionEur: e.target.value
-                  })
+                  setNewStudentForm({ ...newStudentForm, tuitionEur: parseFloat(e.target.value) || 0 })
                 }
-                className="p-2.5 rounded-xl border border-slate-300 font-semibold"
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
               />
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
-              <span>
-                Sugerido: €{getPlanPriceEur(newStudentForm.planType, newStudentForm.daysPerWeek, planRatesEur)}
-              </span>
-              {newStudentForm.customRateOverride && (
+              <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="block font-bold text-slate-700">Condición</label>
+                <select
+                  value={newStudentForm.dependencyType || 'Independiente'}
+                  onChange={(e) =>
+                    setNewStudentForm({ ...newStudentForm, dependencyType: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="Independiente">Independiente</option>
+                  <option value="Dependiente">Dependiente (con Tutor / Representante)</option>
+                </select>
+                {newStudentForm.dependencyType === 'Dependiente' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Nombre del Tutor / Representante"
+                      value={newStudentForm.tutorName || ''}
+                      onChange={(e) =>
+                        setNewStudentForm({ ...newStudentForm, tutorName: e.target.value })
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Teléfono del Tutor"
+                      value={newStudentForm.tutorPhone || ''}
+                      onChange={(e) =>
+                        setNewStudentForm({ ...newStudentForm, tutorPhone: e.target.value })
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                  </div>
+                )}
+              </div>
+              <textarea
+                placeholder="Notas u observaciones"
+                value={newStudentForm.notes}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, notes: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+                rows={2}
+              />
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setNewStudentForm((prev) => ({
-                      ...prev,
-                      customRateOverride: false,
-                      tuitionEur: getPlanPriceEur(prev.planType, prev.daysPerWeek, planRatesEur)
-                    }))
-                  }
-                  className="text-[#0f172a] underline font-semibold cursor-pointer"
+                  onClick={() => setShowAddStudentModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold cursor-pointer"
                 >
-                  Usar sugerido
+                  Cancelar
                 </button>
-              )}
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-            >
-              Guardar Tenista
-            </button>
-          </form>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                >
+                  Guardar Tenista
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Modal Editar Tenista */}
+      {/* ==========================================
+          MODAL: EDITAR FICHA
+      ========================================== */}
       {editingStudent && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveEditedStudent}
-            className="bg-white rounded-2xl p-5 max-w-md w-full space-y-3 text-xs"
-          >
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm text-[#0f172a]">Editar Ficha</h3>
-              <button type="button" onClick={() => setEditingStudent(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
+              <h3 className="font-black text-base text-[#0f172a]">Editar Ficha</h3>
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <input
-              type="text"
-              value={editingStudent.name}
-              onChange={(e) => setEditingStudent({ ...editingStudent, name: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={editingStudent.planType || 'Grupo de 4'}
-                onChange={(e) => setEditingStudent({ ...editingStudent, planType: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value="Grupo de 6">Grupo de 6 personas</option>
-                <option value="Grupo de 4">Grupo de 4 personas</option>
-                <option value="Pareja (2 personas)">Pareja (2 personas)</option>
-                <option value="Individual">Plan Individual</option>
-              </select>
-              <select
-                value={editingStudent.daysPerWeek || 2}
+            <form onSubmit={handleSaveEditStudent} className="space-y-3 text-xs">
+              <input
+                type="text"
+                placeholder="Nombre completo"
+                value={editingStudent.name}
+                onChange={(e) => setEditingStudent({ ...editingStudent, name: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="Teléfono"
+                value={editingStudent.phone || ''}
+                onChange={(e) => setEditingStudent({ ...editingStudent, phone: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={editingStudent.type}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, type: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="Tenis">Tenis</option>
+                  <option value="GYM GMC">GYM GMC</option>
+                </select>
+                <select
+                  value={editingStudent.campus}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, campus: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  {CAMPUSES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="text"
+                placeholder="Nivel / Categoría"
+                value={editingStudent.level || ''}
+                onChange={(e) => setEditingStudent({ ...editingStudent, level: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={editingStudent.planType || 'Grupo de 4'}
+                  onChange={(e) => {
+                    const nextPlan = e.target.value;
+                    const days = editingStudent.daysPerWeek || 2;
+                    setEditingStudent({
+                      ...editingStudent,
+                      planType: nextPlan,
+                      tuitionEur: getPlanPriceEur(nextPlan, days)
+                    });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={editingStudent.daysPerWeek || 2}
+                  onChange={(e) => {
+                    const nextDays = parseInt(e.target.value, 10) || 1;
+                    const plan = editingStudent.planType || 'Grupo de 4';
+                    setEditingStudent({
+                      ...editingStudent,
+                      daysPerWeek: nextDays,
+                      tuitionEur: getPlanPriceEur(plan, nextDays)
+                    });
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  {[1, 2, 3, 4, 5].map((d) => (
+                    <option key={d} value={d}>
+                      {d} {d === 1 ? 'día / semana' : 'días / semana'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Mensualidad (€)"
+                value={editingStudent.tuitionEur}
                 onChange={(e) =>
                   setEditingStudent({
                     ...editingStudent,
-                    daysPerWeek: parseInt(e.target.value, 10) || 1
+                    tuitionEur: parseFloat(e.target.value) || 0
                   })
                 }
-                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-              >
-                <option value={1}>1 día / semana</option>
-                <option value={2}>2 días / semana</option>
-                <option value={3}>3 días / semana</option>
-                <option value={4}>4 días / semana</option>
-                <option value={5}>5 días / semana</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-between gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
-              <span className="text-[11px] text-slate-600">
-                Sugerido:{' '}
-                <strong>
-                  €{getPlanPriceEur(editingStudent.planType, editingStudent.daysPerWeek, planRatesEur)}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setEditingStudent({
-                    ...editingStudent,
-                    tuitionEur: getPlanPriceEur(
-                      editingStudent.planType,
-                      editingStudent.daysPerWeek,
-                      planRatesEur
-                    )
-                  })
-                }
-                className="px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold text-[11px] cursor-pointer"
-              >
-                Aplicar sugerido
-              </button>
-            </div>
-            <input
-              type="number"
-              step="0.01"
-              value={editingStudent.tuitionEur}
-              onChange={(e) =>
-                setEditingStudent({
-                  ...editingStudent,
-                  tuitionEur: Math.max(0, parseFloat(e.target.value) || 0)
-                })
-              }
-              className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold"
-              placeholder="Mensualidad personalizada (€)"
-            />
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-            >
-              Guardar Cambios
-            </button>
-          </form>
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+              />
+              <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="block font-bold text-slate-700">Condición</label>
+                <select
+                  value={editingStudent.dependencyType || 'Independiente'}
+                  onChange={(e) =>
+                    setEditingStudent({ ...editingStudent, dependencyType: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="Independiente">Independiente</option>
+                  <option value="Dependiente">Dependiente (con Tutor / Representante)</option>
+                </select>
+                {editingStudent.dependencyType === 'Dependiente' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Nombre del Tutor / Representante"
+                      value={editingStudent.tutorName || ''}
+                      onChange={(e) =>
+                        setEditingStudent({ ...editingStudent, tutorName: e.target.value })
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Teléfono del Tutor"
+                      value={editingStudent.tutorPhone || ''}
+                      onChange={(e) =>
+                        setEditingStudent({ ...editingStudent, tutorPhone: e.target.value })
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                  </div>
+                )}
+              </div>
+              <textarea
+                placeholder="Notas u observaciones"
+                value={editingStudent.notes || ''}
+                onChange={(e) => setEditingStudent({ ...editingStudent, notes: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+                rows={2}
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudent(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                >
+                  Guardar Cambios
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Modal Mi Cuenta */}
+      {/* ==========================================
+          MODAL: STATUS COMPLETO DEL TENISTA
+      ========================================== */}
+      {selectedStudentDetail && (() => {
+        const current =
+          students.find((s) => s.id === selectedStudentDetail.id) || selectedStudentDetail;
+        const studentOrders = storeOrders.filter((o) => o.studentId === current.id);
+        const pendingStoreUsd = studentOrders
+          .filter((o) => !o.paid)
+          .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
+        const totalTuitionEur = getStudentTotalTuitionEur(current);
+        const pendingTuitionEur = current.tuitionPaid ? 0 : totalTuitionEur;
+        const totalIndividualBs = pendingTuitionEur * eurRate + pendingStoreUsd * usdRate;
+        const dependents = students.filter(
+          (st) =>
+            st.dependencyType === 'Dependiente' &&
+            st.tutorName &&
+            st.tutorName.trim().toLowerCase() === current.name.trim().toLowerCase()
+        );
+        const studentSlots = schedules.filter((sc) => sc.studentIds?.includes(current.id));
+
+        const sendWhatsApp = (message, targetPhone) => {
+          const digits = (targetPhone || '').replace(/\D/g, '');
+          const url = digits
+            ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
+            : `https://wa.me/?text=${encodeURIComponent(message)}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-2xl w-full p-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-black text-lg text-[#0f172a]">{current.name}</h3>
+                  <p className="text-xs text-slate-500">
+                    {current.type} • {current.level} • {current.campus}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudentDetail(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs font-bold">
+                {[
+                  { id: 'ficha', label: 'Ficha Técnica' },
+                  { id: 'consumos', label: 'Consumos' },
+                  { id: 'mensualidad', label: 'Mensualidad' },
+                  { id: 'programa', label: 'Programa de Entrenamiento' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStudentDetailTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl cursor-pointer ${
+                      studentDetailTab === tab.id
+                        ? 'bg-[#0f172a] text-[#fbbf24]'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {studentDetailTab === 'ficha' && (
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-slate-500 font-semibold">Teléfono</div>
+                      <div className="font-bold text-[#0f172a]">{current.phone || 'Sin registrar'}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-slate-500 font-semibold">Condición</div>
+                      <div className="font-bold text-[#0f172a]">
+                        {current.dependencyType || 'Independiente'}
+                      </div>
+                    </div>
+                    {current.dependencyType === 'Dependiente' && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 sm:col-span-2">
+                        <div className="text-amber-800 font-semibold">Tutor / Representante</div>
+                        <div className="font-bold text-[#0f172a]">
+                          {current.tutorName || 'Sin nombre'}{' '}
+                          {current.tutorPhone ? `• ${current.tutorPhone}` : ''}
+                        </div>
+                      </div>
+                    )}
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2">
+                      <div className="text-slate-500 font-semibold">Plan Inicial / Principal</div>
+                      <div className="font-bold text-[#0f172a]">
+                        {current.planType || 'Grupo de 4'} • {current.daysPerWeek || 2} días/sem • €
+                        {current.tuitionEur}
+                      </div>
+                    </div>
+                  </div>
+                  {canManageStudents && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStudent(current);
+                        setSelectedStudentDetail(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      Editar Ficha
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {studentDetailTab === 'consumos' && (
+                <div className="space-y-2 text-xs">
+                  {studentOrders.length === 0 ? (
+                    <div className="text-center py-6 text-slate-500">Sin consumos de tienda.</div>
+                  ) : (
+                    studentOrders.map((o) => (
+                      <div
+                        key={o.id}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
+                      >
+                        <div>
+                          <div className="font-bold text-[#0f172a]">
+                            {o.qty}x {o.productName}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {o.date} {o.campus ? `• ${o.campus}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-black">${o.totalUsd.toFixed(2)}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              o.paid
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {o.paid ? 'Pagado' : 'Pendiente'}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {studentDetailTab === 'mensualidad' && (
+                <div className="space-y-3 text-xs">
+                  <div className="p-4 rounded-2xl bg-[#0f172a] text-white space-y-2">
+                    <div className="text-[11px] font-bold text-[#fbbf24] uppercase">
+                      Total General a Pagar (Individual)
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Mensualidad pendiente:</span>
+                      <strong>
+                        €{pendingTuitionEur.toFixed(2)} (Bs. {(pendingTuitionEur * eurRate).toFixed(2)})
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Tienda pendiente:</span>
+                      <strong>
+                        ${pendingStoreUsd.toFixed(2)} (Bs. {(pendingStoreUsd * usdRate).toFixed(2)})
+                      </strong>
+                    </div>
+                    <div className="border-t border-slate-700 pt-2 flex justify-between text-sm font-black text-[#fbbf24]">
+                      <span>Total en Bs.:</span>
+                      <span>Bs. {totalIndividualBs.toFixed(2)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const phone =
+                          current.dependencyType === 'Dependiente' && current.tutorPhone
+                            ? current.tutorPhone
+                            : current.phone;
+                        const msg = `Hola, estado de cuenta de ${current.name}:\n- Mensualidad pendiente: €${pendingTuitionEur.toFixed(2)} (Bs. ${(pendingTuitionEur * eurRate).toFixed(2)})\n- Tienda pendiente: $${pendingStoreUsd.toFixed(2)} (Bs. ${(pendingStoreUsd * usdRate).toFixed(2)})\n*Total a pagar: Bs. ${totalIndividualBs.toFixed(2)}*`;
+                        sendWhatsApp(msg, phone);
+                      }}
+                      className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
+                    >
+                      Enviar por WhatsApp
+                    </button>
+                  </div>
+
+                  {dependents.length > 0 && (() => {
+                    const familyMembers = [current, ...dependents];
+                    const famEur = familyMembers.reduce(
+                      (acc, m) => acc + (m.tuitionPaid ? 0 : getStudentTotalTuitionEur(m)),
+                      0
+                    );
+                    const famUsd = familyMembers.reduce(
+                      (acc, m) => acc + getStudentStoreDebt(m.id),
+                      0
+                    );
+                    const famBs = famEur * eurRate + famUsd * usdRate;
+                    return (
+                      <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-2">
+                        <div className="font-black text-[#0f172a]">
+                          Total Familiar Consolidado ({familyMembers.length} integrantes)
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Incluye a: {familyMembers.map((m) => m.name).join(', ')}
+                        </div>
+                        <div className="flex justify-between font-bold">
+                          <span>Mensualidades pendientes:</span>
+                          <span>€{famEur.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between font-bold">
+                          <span>Tienda pendiente:</span>
+                          <span>${famUsd.toFixed(2)}</span>
+                        </div>
+                        <div className="border-t border-amber-300 pt-2 flex justify-between font-black text-sm text-[#0f172a]">
+                          <span>Total Familiar Bs.:</span>
+                          <span>Bs. {famBs.toFixed(2)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const msg = `Hola ${current.name}, estado de cuenta familiar (${familyMembers.map((m) => m.name).join(', ')}):\n- Mensualidades pendientes: €${famEur.toFixed(2)}\n- Tienda pendiente: $${famUsd.toFixed(2)}\n*Total Familiar: Bs. ${famBs.toFixed(2)}*`;
+                            sendWhatsApp(msg, current.phone);
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
+                        >
+                          Enviar Estado Familiar por WhatsApp
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {studentDetailTab === 'programa' && (
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-[#0f172a]">
+                        Plan Principal: {current.planType || 'Grupo de 4'} ({current.daysPerWeek || 2} d/sem)
+                      </div>
+                      <div className="text-[11px] text-slate-500">€{current.tuitionEur}</div>
+                    </div>
+                    {canManageStudents && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStudent(current);
+                          setSelectedStudentDetail(null);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold cursor-pointer"
+                      >
+                        Editar Plan Principal
+                      </button>
+                    )}
+                  </div>
+
+                  {current.secondaryPlan ? (
+                    <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-[#0f172a]">
+                          2do Plan: {current.secondaryPlan.type} — {current.secondaryPlan.planType} (
+                          {current.secondaryPlan.daysPerWeek} d/sem)
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          €{current.secondaryPlan.tuitionEur}{' '}
+                          {current.secondaryPlan.scheduleText ? `• ${current.secondaryPlan.scheduleText}` : ''}
+                        </div>
+                      </div>
+                      {canManageStudents && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSecondPlan(current.id)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-800 font-bold cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    canManageStudents && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowSecondPlanForm((prev) => !prev)}
+                          className="px-3 py-2 rounded-xl border border-dashed border-slate-400 font-bold text-[#0f172a] cursor-pointer"
+                        >
+                          + Agregar segundo programa
+                        </button>
+                        {showSecondPlanForm && (
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={secondPlanForm.type}
+                                onChange={(e) =>
+                                  setSecondPlanForm({ ...secondPlanForm, type: e.target.value })
+                                }
+                                className="p-2 rounded-lg border border-slate-300 bg-white"
+                              >
+                                <option value="GYM GMC">GYM GMC</option>
+                                <option value="Tenis">Tenis</option>
+                              </select>
+                              <select
+                                value={secondPlanForm.planType}
+                                onChange={(e) => {
+                                  const np = e.target.value;
+                                  setSecondPlanForm({
+                                    ...secondPlanForm,
+                                    planType: np,
+                                    tuitionEur: getPlanPriceEur(np, secondPlanForm.daysPerWeek)
+                                  });
+                                }}
+                                className="p-2 rounded-lg border border-slate-300 bg-white"
+                              >
+                                {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                                  <option key={p} value={p}>
+                                    {p}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={secondPlanForm.daysPerWeek}
+                                onChange={(e) => {
+                                  const nd = parseInt(e.target.value, 10) || 1;
+                                  setSecondPlanForm({
+                                    ...secondPlanForm,
+                                    daysPerWeek: nd,
+                                    tuitionEur: getPlanPriceEur(secondPlanForm.planType, nd)
+                                  });
+                                }}
+                                className="p-2 rounded-lg border border-slate-300 bg-white"
+                              >
+                                {[1, 2, 3, 4, 5].map((d) => (
+                                  <option key={d} value={d}>
+                                    {d} d/sem
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="number"
+                                value={secondPlanForm.tuitionEur}
+                                onChange={(e) =>
+                                  setSecondPlanForm({
+                                    ...secondPlanForm,
+                                    tuitionEur: parseFloat(e.target.value) || 0
+                                  })
+                                }
+                                className="p-2 rounded-lg border border-slate-300"
+                                placeholder="€"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveSecondPlan(current.id)}
+                              className="px-4 py-2 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold cursor-pointer"
+                            >
+                              Guardar 2do Plan
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  <div className="space-y-1">
+                    <div className="font-bold text-slate-700">Horarios asignados en cuadrícula</div>
+                    {studentSlots.length === 0 ? (
+                      <div className="text-slate-500">Sin horarios asignados aún.</div>
+                    ) : (
+                      studentSlots.map((sl) => (
+                        <div key={sl.id} className="p-2 rounded-lg bg-slate-100 font-semibold">
+                          {sl.campus} • {sl.day} • {sl.hour}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ==========================================
+          MODAL: MI CUENTA
+      ========================================== */}
       {showAccountModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveAccount}
-            className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-3 text-xs"
-          >
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm text-[#0f172a]">Mi cuenta</h3>
-              <button type="button" onClick={() => setShowAccountModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
+              <h3 className="font-black text-base text-[#0f172a]">Mi Cuenta</h3>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <input
-              type="password"
-              placeholder="PIN actual"
-              value={accountForm.currentPin}
-              onChange={(e) => setAccountForm({ ...accountForm, currentPin: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <input
-              type="text"
-              placeholder="Nuevo usuario"
-              value={accountForm.newUsername}
-              onChange={(e) => setAccountForm({ ...accountForm, newUsername: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <input
-              type="password"
-              placeholder="Nuevo PIN (opcional)"
-              value={accountForm.newPin}
-              onChange={(e) => setAccountForm({ ...accountForm, newPin: e.target.value })}
-              className="w-full p-2.5 rounded-xl border border-slate-300"
-            />
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-            >
-              Actualizar Credenciales
-            </button>
-          </form>
+            <form onSubmit={handleSaveAccount} className="space-y-3 text-xs">
+              <input
+                type="text"
+                placeholder="Usuario"
+                value={accountForm.username}
+                onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="PIN"
+                value={accountForm.pin}
+                onChange={(e) => setAccountForm({ ...accountForm, pin: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+              >
+                Guardar Credenciales
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>
