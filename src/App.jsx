@@ -16,7 +16,12 @@ import {
   HardDrive,
   Search,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  ShoppingBag,
+  Receipt,
+  UserPlus,
+  ClipboardCheck,
+  DollarSign
 } from 'lucide-react';
 
 // Configuración de Firebase: soporta variable de entorno VITE_FIREBASE_CONFIG o reemplazo directo
@@ -129,6 +134,28 @@ const INITIAL_SCHEDULES = [
   { id: 'sch-4', day: 'Jueves', time: '03:00 PM', campus: 'Sede Parque El Retiro', planType: 'Individual', coach: 'Rafael Fuenmayor', studentIds: ['stu-2'] }
 ];
 
+const INITIAL_INVENTORY = [
+  { id: 'inv-1', name: 'Agua mineral', category: 'Bebidas', priceUsd: 1.5, stock: 24 },
+  { id: 'inv-2', name: 'Gatorade', category: 'Bebidas', priceUsd: 2.5, stock: 18 },
+  { id: 'inv-3', name: 'Tubo de pelotas', category: 'Accesorios', priceUsd: 9.0, stock: 10 },
+  { id: 'inv-4', name: 'Overgrip', category: 'Accesorios', priceUsd: 3.0, stock: 15 }
+];
+
+const INITIAL_EXPENSES = [
+  { id: 'exp-1', concept: 'Mantenimiento de cancha', campus: 'Sede Parque El Retiro', amountUsd: 45, date: '2026-12-20' },
+  { id: 'exp-2', concept: 'Compra de hidratación', campus: 'La Casona', amountUsd: 30, date: '2026-12-22' }
+];
+
+const INITIAL_LEADS = [
+  { id: 'lead-1', name: 'Luis Ramírez', phone: '+58 412 888 1122', interest: 'Tenis Adultos', status: 'Por contactar' },
+  { id: 'lead-2', name: 'Camila Pérez', phone: '+58 414 999 3344', interest: 'GYM GMC', status: 'En prueba' }
+];
+
+const INITIAL_STAFF_ATTENDANCE = [
+  { id: 'att-1', staffName: 'Hector Miranda', date: '2026-12-26', status: 'Presente', note: '' },
+  { id: 'att-2', staffName: 'Rafael Fuenmayor', date: '2026-12-26', status: 'Presente', note: '' }
+];
+
 const DAYS_OF_WEEK = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 class ErrorBoundary extends React.Component {
@@ -174,20 +201,23 @@ function AcademiaGMCApp() {
 
   const [students, setStudents] = useState(INITIAL_STUDENTS);
   const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
+  const [inventory, setInventory] = useState(INITIAL_INVENTORY);
+  const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
+  const [leads, setLeads] = useState(INITIAL_LEADS);
+  const [staffAttendance, setStaffAttendance] = useState(INITIAL_STAFF_ATTENDANCE);
   const [planRatesEur] = useState(TRAINING_PLAN_RATES_EUR);
   const [eurRate, setEurRate] = useState(65.5);
   const [usdRate, setUsdRate] = useState(58.2);
   const [auditLogs, setAuditLogs] = useState([]);
 
-  const [cloudStatus, setCloudStatus] = useState('Modo local');
-  const [toast, setToast] = useState(null);
-
-  // Modales
-  const [showAccountModal, setShowAccountModal] = useState(false);
-  const [accountForm, setAccountForm] = useState({
-    currentPin: '',
-    newUsername: '',
-    newPin: ''
+  const [newProduct, setNewProduct] = useState({ name: '', category: 'Bebidas', priceUsd: '', stock: '' });
+  const [newExpense, setNewExpense] = useState({ concept: '', campus: 'Sede Parque El Retiro', amountUsd: '' });
+  const [newLead, setNewLead] = useState({ name: '', phone: '', interest: 'Tenis', status: 'Por contactar' });
+  const [newAttendance, setNewAttendance] = useState({
+    staffName: 'Hector Miranda',
+    date: new Date().toISOString().slice(0, 10),
+    status: 'Presente',
+    note: ''
   });
 
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
@@ -212,6 +242,15 @@ function AcademiaGMCApp() {
     campus: 'Sede Parque El Retiro',
     planType: 'Grupo de 4',
     coach: 'Hector Miranda'
+  });
+
+  const [toast, setToast] = useState(null);
+  const [cloudStatus, setCloudStatus] = useState('Modo local');
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountForm, setAccountForm] = useState({
+    currentPin: '',
+    newUsername: '',
+    newPin: ''
   });
 
   const notify = (text, isError = false) => {
@@ -255,6 +294,10 @@ function AcademiaGMCApp() {
           const data = snap.data();
           if (Array.isArray(data.students)) setStudents(data.students);
           if (Array.isArray(data.schedules)) setSchedules(data.schedules);
+          if (Array.isArray(data.inventory)) setInventory(data.inventory);
+          if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+          if (Array.isArray(data.leads)) setLeads(data.leads);
+          if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
           if (Array.isArray(data.staffAccounts)) setStaffAccounts(data.staffAccounts);
           if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
           if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
@@ -273,6 +316,10 @@ function AcademiaGMCApp() {
         const data = snap.data();
         if (Array.isArray(data.students)) setStudents(data.students);
         if (Array.isArray(data.schedules)) setSchedules(data.schedules);
+        if (Array.isArray(data.inventory)) setInventory(data.inventory);
+        if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+        if (Array.isArray(data.leads)) setLeads(data.leads);
+        if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
         if (Array.isArray(data.staffAccounts)) setStaffAccounts(data.staffAccounts);
         if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
         setCloudStatus('Nube activa');
@@ -297,6 +344,10 @@ function AcademiaGMCApp() {
         {
           students: nextPayload.students ?? students,
           schedules: nextPayload.schedules ?? schedules,
+          inventory: nextPayload.inventory ?? inventory,
+          expenses: nextPayload.expenses ?? expenses,
+          leads: nextPayload.leads ?? leads,
+          staffAttendance: nextPayload.staffAttendance ?? staffAttendance,
           staffAccounts: nextPayload.staffAccounts ?? staffAccounts,
           auditLogs: nextPayload.auditLogs ?? auditLogs,
           eurRate: nextPayload.eurRate ?? eurRate,
@@ -383,6 +434,7 @@ function AcademiaGMCApp() {
     setShowAccountModal(false);
     notify('Credenciales actualizadas');
   };
+
   // Guardar nuevo tenista con plan, días y monto individual en €
   const handleCreateStudent = (e) => {
     e.preventDefault();
@@ -501,6 +553,88 @@ function AcademiaGMCApp() {
     syncToCloud({ schedules: nextSchedules });
   };
 
+  const handleAddProduct = (e) => {
+    e.preventDefault();
+    if (!newProduct.name.trim()) return;
+    const item = {
+      id: `inv-${Date.now()}`,
+      name: newProduct.name.trim(),
+      category: newProduct.category,
+      priceUsd: Math.max(0, parseFloat(newProduct.priceUsd) || 0),
+      stock: Math.max(0, parseInt(newProduct.stock, 10) || 0)
+    };
+    const next = [item, ...inventory];
+    setInventory(next);
+    syncToCloud({ inventory: next });
+    addAudit(currentSession.name, `Agregó producto a tienda: ${item.name}`);
+    setNewProduct({ name: '', category: 'Bebidas', priceUsd: '', stock: '' });
+    notify('Producto agregado al inventario');
+  };
+
+  const handleAdjustStock = (id, delta) => {
+    const next = inventory.map((item) =>
+      item.id === id ? { ...item, stock: Math.max(0, item.stock + delta) } : item
+    );
+    setInventory(next);
+    syncToCloud({ inventory: next });
+  };
+
+  const handleAddExpense = (e) => {
+    e.preventDefault();
+    if (!newExpense.concept.trim()) return;
+    const item = {
+      id: `exp-${Date.now()}`,
+      concept: newExpense.concept.trim(),
+      campus: newExpense.campus,
+      amountUsd: Math.max(0, parseFloat(newExpense.amountUsd) || 0),
+      date: new Date().toISOString().slice(0, 10)
+    };
+    const next = [item, ...expenses];
+    setExpenses(next);
+    syncToCloud({ expenses: next });
+    addAudit(currentSession.name, `Registró gasto: ${item.concept} ($${item.amountUsd})`);
+    setNewExpense({ concept: '', campus: 'Sede Parque El Retiro', amountUsd: '' });
+    notify('Gasto registrado');
+  };
+
+  const handleAddLead = (e) => {
+    e.preventDefault();
+    if (!newLead.name.trim()) return;
+    const item = {
+      id: `lead-${Date.now()}`,
+      name: newLead.name.trim(),
+      phone: newLead.phone.trim(),
+      interest: newLead.interest,
+      status: newLead.status
+    };
+    const next = [item, ...leads];
+    setLeads(next);
+    syncToCloud({ leads: next });
+    addAudit(currentSession.name, `Agregó interesado: ${item.name}`);
+    setNewLead({ name: '', phone: '', interest: 'Tenis', status: 'Por contactar' });
+    notify('Interesado registrado');
+  };
+
+  const handleAddStaffAttendance = (e) => {
+    e.preventDefault();
+    const item = { id: `att-${Date.now()}`, ...newAttendance };
+    const next = [item, ...staffAttendance];
+    setStaffAttendance(next);
+    syncToCloud({ staffAttendance: next });
+    addAudit(currentSession.name, `Asistencia staff: ${item.staffName} (${item.status})`);
+    setNewAttendance({ ...newAttendance, note: '' });
+    notify('Asistencia del staff registrada');
+  };
+
+  const handleSaveRates = () => {
+    const eRate = Math.max(0.01, parseFloat(eurRate) || 65.5);
+    const uRate = Math.max(0.01, parseFloat(usdRate) || 58.2);
+    setEurRate(eRate);
+    setUsdRate(uRate);
+    syncToCloud({ eurRate: eRate, usdRate: uRate });
+    addAudit(currentSession.name, `Actualizó tasas: EUR ${eRate} / USD ${uRate}`);
+    notify('Tasas actualizadas');
+  };
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((s) => {
@@ -691,112 +825,171 @@ function AcademiaGMCApp() {
             }`}
           >
             <CreditCard className="w-4 h-4" />
-            Tarifario de Planes
+            Tarifario y Tasas
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('store')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === 'store'
+                ? 'bg-[#0f172a] text-[#fbbf24]'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            Tienda / Inventario
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('expenses')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === 'expenses'
+                ? 'bg-[#0f172a] text-[#fbbf24]'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <Receipt className="w-4 h-4" />
+            Gastos
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('leads')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === 'leads'
+                ? 'bg-[#0f172a] text-[#fbbf24]'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <UserPlus className="w-4 h-4" />
+            Interesados
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('staff')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === 'staff'
+                ? 'bg-[#0f172a] text-[#fbbf24]'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <ClipboardCheck className="w-4 h-4" />
+            Asistencia Staff
           </button>
         </div>
 
-        {/* Pestaña Tenistas */}
+        {/* Pestaña Tenistas y Atletas */}
         {activeTab === 'students' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-                <div className="relative flex-1 min-w-[200px]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-1 flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar por nombre, plan o nivel..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f172a]"
                   />
                 </div>
                 <select
                   value={campusFilter}
                   onChange={(e) => setCampusFilter(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                 >
                   <option value="Todas">Todas las sedes</option>
                   <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
                   <option value="La Casona">La Casona</option>
                 </select>
               </div>
-
               <button
                 type="button"
                 onClick={() => setShowAddStudentModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-xs hover:bg-slate-800 cursor-pointer shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 Nuevo Tenista / Atleta
               </button>
             </div>
 
-            <div className="space-y-3">
-              {filteredStudents.map((s) => (
-                <div
-                  key={s.id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col md:flex-row md:items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-bold text-slate-900 text-sm">{s.name}</div>
-                    <div className="text-[11px] text-slate-600">
-                      {s.type} • {s.level} • {s.campus} • {s.phone || 'Sin teléfono'}
-                    </div>
-                    <div className="flex flex-wrap gap-2 mt-2 text-[11px]">
-                      <span className="px-2.5 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
-                        Plan: {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} día(s)/sem
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-lg font-bold ${
-                          s.tuitionPaid
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
-                        Mens.: €{s.tuitionEur} (Bs. {((s.tuitionEur || 0) * eurRate).toFixed(2)}) —{' '}
-                        {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
-                      </span>
-                    </div>
-                  </div>
+            {filteredStudents.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-500">
+                No hay tenistas o atletas que coincidan con la búsqueda.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredStudents.map((s) => (
+                  <div
+                    key={s.id}
+                    className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-extrabold text-sm text-[#0f172a]">{s.name}</div>
+                          <div className="text-[11px] text-slate-600">
+                            {s.type} • {s.level} • {s.campus}
+                          </div>
+                          {s.phone && (
+                            <div className="text-[11px] text-slate-500">{s.phone}</div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTuition(s.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 ${
+                            s.tuitionPaid
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
+                        </button>
+                      </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTuition(s.id)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 cursor-pointer"
-                    >
-                      {s.tuitionPaid ? 'Marcar pendiente' : 'Marcar pagada'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingStudent({ ...s })}
-                      className="p-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer"
-                      title="Editar"
-                    >
-                      <Edit3 className="w-4 h-4 text-slate-700" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteStudent(s.id)}
-                      className="p-2 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer"
-                      title="Eliminar"
-                    >
-                      <Trash2 className="w-4 h-4 text-rose-700" />
-                    </button>
+                      <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
+                          {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} día(s)/sem
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold">
+                          €{s.tuitionEur} (Bs. {((parseFloat(s.tuitionEur) || 0) * eurRate).toFixed(2)})
+                        </span>
+                      </div>
+
+                      {s.notes && (
+                        <div className="text-[11px] text-slate-500 italic pt-0.5">{s.notes}</div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setEditingStudent(s)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteStudent(s.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Eliminar
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Pestaña Horarios */}
+        {/* Pestaña Horarios y Grupos */}
         {activeTab === 'schedules' && (
-          <div className="space-y-4">
-            <form
-              onSubmit={handleAddSchedule}
-              className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs"
-            >
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <form onSubmit={handleAddSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
               <select
                 value={newSchedule.day}
                 onChange={(e) => setNewSchedule({ ...newSchedule, day: e.target.value })}
@@ -810,11 +1003,19 @@ function AcademiaGMCApp() {
               </select>
               <input
                 type="text"
+                placeholder="Hora (ej. 04:00 PM)"
                 value={newSchedule.time}
                 onChange={(e) => setNewSchedule({ ...newSchedule, time: e.target.value })}
-                placeholder="Ej. 04:00 PM"
                 className="p-2.5 rounded-xl border border-slate-300"
               />
+              <select
+                value={newSchedule.campus}
+                onChange={(e) => setNewSchedule({ ...newSchedule, campus: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
+                <option value="La Casona">La Casona</option>
+              </select>
               <select
                 value={newSchedule.planType}
                 onChange={(e) => setNewSchedule({ ...newSchedule, planType: e.target.value })}
@@ -825,56 +1026,64 @@ function AcademiaGMCApp() {
                 <option value="Pareja (2 personas)">Pareja (2 personas)</option>
                 <option value="Individual">Individual</option>
               </select>
-              <input
-                type="text"
+              <select
                 value={newSchedule.coach}
                 onChange={(e) => setNewSchedule({ ...newSchedule, coach: e.target.value })}
-                placeholder="Entrenador"
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Hector Miranda">Hector Miranda</option>
+                <option value="Rafael Fuenmayor">Rafael Fuenmayor</option>
+                <option value="Gabriel Miranda">Gabriel Miranda</option>
+              </select>
               <button
                 type="submit"
                 className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
               >
-                + Agregar Bloque
+                + Bloque
               </button>
             </form>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {schedules.map((sch) => (
-                <div key={sch.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                <div key={sch.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="font-extrabold text-sm text-[#0f172a]">
                         {sch.day} • {sch.time}
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {sch.planType} • Entrenador: {sch.coach}
+                      <div className="text-slate-600">
+                        {sch.campus} • {sch.planType} • Coach: {sch.coach}
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] text-xs font-bold">
-                      {sch.studentIds.length} asignados
+                    <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
+                      {sch.studentIds.length} alumno(s)
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {students.map((st) => {
-                      const active = sch.studentIds.includes(st.id);
-                      return (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => handleToggleStudentInSchedule(sch.id, st.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                            active
-                              ? 'bg-[#fbbf24] text-[#0f172a]'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
-                        >
-                          {active ? '✓ ' : '+ '}
-                          {st.name}
-                        </button>
-                      );
-                    })}
+
+                  <div className="space-y-1.5">
+                    <div className="font-semibold text-slate-600 text-[11px]">
+                      Asignar tenistas a este horario:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {students.map((st) => {
+                        const isIn = sch.studentIds.includes(st.id);
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => handleToggleStudentInSchedule(sch.id, st.id)}
+                            className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition ${
+                              isIn
+                                ? 'bg-[#0f172a] text-[#fbbf24]'
+                                : 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {isIn ? '✓ ' : '+ '}
+                            {st.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -882,36 +1091,315 @@ function AcademiaGMCApp() {
           </div>
         )}
 
-        {/* Pestaña Tarifario */}
+        {/* Pestaña Tarifario y Tasas */}
         {activeTab === 'rates' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 overflow-x-auto">
-            <h2 className="font-bold text-sm text-[#0f172a] mb-3">
-              Tarifario de Referencia (€ / mes según días por semana)
-            </h2>
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="bg-[#0f172a] text-[#fbbf24]">
-                  <th className="p-2.5 rounded-tl-xl">Plan</th>
-                  <th className="p-2.5">1 día</th>
-                  <th className="p-2.5">2 días</th>
-                  <th className="p-2.5">3 días</th>
-                  <th className="p-2.5">4 días</th>
-                  <th className="p-2.5 rounded-tr-xl">5 días</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(planRatesEur).map(([planName, daysMap]) => (
-                  <tr key={planName} className="border-b border-slate-100">
-                    <td className="p-2.5 font-bold text-slate-900">{planName}</td>
-                    {[1, 2, 3, 4, 5].map((d) => (
-                      <td key={d} className="p-2.5 font-semibold text-slate-700">
-                        €{daysMap[d]}
-                      </td>
-                    ))}
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-[#0f172a]" />
+                <h2 className="font-bold text-sm text-[#0f172a]">Doble Tasa Oficial (EUR / USD)</h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Tasa EUR (Bs.)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={eurRate}
+                    onChange={(e) => setEurRate(parseFloat(e.target.value) || 0)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Tasa USD (Bs.)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={usdRate}
+                    onChange={(e) => setUsdRate(parseFloat(e.target.value) || 0)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={handleSaveRates}
+                    className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                  >
+                    Guardar Tasas
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 overflow-x-auto">
+              <h2 className="font-bold text-sm text-[#0f172a] mb-3">
+                Tarifario de Referencia (€ / mes según días por semana)
+              </h2>
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#0f172a] text-[#fbbf24]">
+                    <th className="p-2.5 rounded-tl-xl">Plan</th>
+                    <th className="p-2.5">1 día</th>
+                    <th className="p-2.5">2 días</th>
+                    <th className="p-2.5">3 días</th>
+                    <th className="p-2.5">4 días</th>
+                    <th className="p-2.5 rounded-tr-xl">5 días</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(planRatesEur).map(([planName, daysMap]) => (
+                    <tr key={planName} className="border-b border-slate-100">
+                      <td className="p-2.5 font-bold text-slate-900">{planName}</td>
+                      {[1, 2, 3, 4, 5].map((d) => (
+                        <td key={d} className="p-2.5 font-semibold text-slate-700">
+                          €{daysMap[d]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña Tienda / Inventario */}
+        {activeTab === 'store' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <form onSubmit={handleAddProduct} className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+              <input
+                type="text"
+                placeholder="Producto"
+                value={newProduct.name}
+                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <select
+                value={newProduct.category}
+                onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Bebidas">Bebidas</option>
+                <option value="Accesorios">Accesorios</option>
+                <option value="Snacks">Snacks</option>
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Precio ($)"
+                value={newProduct.priceUsd}
+                onChange={(e) => setNewProduct({ ...newProduct, priceUsd: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <input
+                type="number"
+                placeholder="Stock"
+                value={newProduct.stock}
+                onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <button
+                type="submit"
+                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+              >
+                + Producto
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {inventory.map((item) => (
+                <div key={item.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
+                  <div className="font-bold text-slate-900">{item.name}</div>
+                  <div className="text-slate-500">
+                    {item.category} • ${item.priceUsd.toFixed(2)} (Bs. {(item.priceUsd * usdRate).toFixed(2)})
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="font-bold text-[#0f172a]">Stock: {item.stock}</span>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustStock(item.id, -1)}
+                        className="px-2 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold cursor-pointer"
+                      >
+                        -1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustStock(item.id, 1)}
+                        className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold cursor-pointer"
+                      >
+                        +1
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña Gastos */}
+        {activeTab === 'expenses' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <input
+                type="text"
+                placeholder="Concepto del gasto"
+                value={newExpense.concept}
+                onChange={(e) => setNewExpense({ ...newExpense, concept: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <select
+                value={newExpense.campus}
+                onChange={(e) => setNewExpense({ ...newExpense, campus: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
+                <option value="La Casona">La Casona</option>
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Monto ($)"
+                value={newExpense.amountUsd}
+                onChange={(e) => setNewExpense({ ...newExpense, amountUsd: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <button
+                type="submit"
+                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+              >
+                + Registrar Gasto
+              </button>
+            </form>
+
+            <div className="space-y-2 text-xs">
+              {expenses.map((exp) => (
+                <div key={exp.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-slate-900">{exp.concept}</div>
+                    <div className="text-slate-500">{exp.campus} • {exp.date}</div>
+                  </div>
+                  <div className="font-black text-rose-700">
+                    ${exp.amountUsd.toFixed(2)} (Bs. {(exp.amountUsd * usdRate).toFixed(2)})
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña Interesados */}
+        {activeTab === 'leads' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <form onSubmit={handleAddLead} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <input
+                type="text"
+                placeholder="Nombre"
+                value={newLead.name}
+                onChange={(e) => setNewLead({ ...newLead, name: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="Teléfono"
+                value={newLead.phone}
+                onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <select
+                value={newLead.interest}
+                onChange={(e) => setNewLead({ ...newLead, interest: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Tenis">Tenis</option>
+                <option value="GYM GMC">GYM GMC</option>
+                <option value="Ambos">Ambos</option>
+              </select>
+              <button
+                type="submit"
+                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+              >
+                + Interesado
+              </button>
+            </form>
+
+            <div className="space-y-2 text-xs">
+              {leads.map((l) => (
+                <div key={l.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-slate-900">{l.name}</div>
+                    <div className="text-slate-500">{l.phone} • {l.interest}</div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#fbbf24]/20 text-[#0f172a] font-bold">
+                    {l.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña Asistencia Staff */}
+        {activeTab === 'staff' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <form onSubmit={handleAddStaffAttendance} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <select
+                value={newAttendance.staffName}
+                onChange={(e) => setNewAttendance({ ...newAttendance, staffName: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                {INITIAL_STAFF_ACCOUNTS.map((st) => (
+                  <option key={st.id} value={st.name}>
+                    {st.name} ({st.role})
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+              <input
+                type="date"
+                value={newAttendance.date}
+                onChange={(e) => setNewAttendance({ ...newAttendance, date: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300"
+              />
+              <select
+                value={newAttendance.status}
+                onChange={(e) => setNewAttendance({ ...newAttendance, status: e.target.value })}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+              >
+                <option value="Presente">Presente</option>
+                <option value="Retardo">Retardo</option>
+                <option value="Falta">Falta</option>
+              </select>
+              <button
+                type="submit"
+                className="p-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+              >
+                + Registrar
+              </button>
+            </form>
+
+            <div className="space-y-2 text-xs">
+              {staffAttendance.map((att) => (
+                <div key={att.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-slate-900">{att.staffName}</div>
+                    <div className="text-slate-500">{att.date} {att.note ? `• ${att.note}` : ''}</div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg font-bold ${
+                      att.status === 'Presente'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : att.status === 'Retardo'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {att.status}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </main>
