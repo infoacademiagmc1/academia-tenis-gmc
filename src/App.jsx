@@ -646,7 +646,8 @@ function App() {
 
   useEffect(() => {
     if (!cloudReady || !cloudDb || !cloudUser) return;
-    const stateDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'gmc_academy', 'state');
+    const safeAppId = String(cloudAppId || 'academia-de-tenis-gmc').replace(/[\/\\]+/g, '_');
+    const stateDocRef = doc(cloudDb, 'artifacts', safeAppId, 'public', 'data', 'gmc_academy', 'state');
     const unsubscribe = onSnapshot(
       stateDocRef,
       (snapshot) => {
@@ -717,7 +718,8 @@ function App() {
     const timer = setTimeout(async () => {
       try {
         setCloudStatus('saving');
-        const stateDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'gmc_academy', 'state');
+        const safeAppId = String(cloudAppId || 'academia-de-tenis-gmc').replace(/[\/\\]+/g, '_');
+        const stateDocRef = doc(cloudDb, 'artifacts', safeAppId, 'public', 'data', 'gmc_academy', 'state');
         await setDoc(
           stateDocRef,
           {
@@ -808,6 +810,17 @@ function App() {
 
   const [studentSearch, setStudentSearch] = useState('');
   const [editingStudent, setEditingStudent] = useState(null);
+  const [showAddStudentModal, setShowAddStudentModal] = useState(false);
+  const [newStudentForm, setNewStudentForm] = useState({
+    name: '',
+    phone: '',
+    type: 'Tenis',
+    level: 'Principiante',
+    campus: 'Sede Parque El Retiro',
+    tuitionEur: 60,
+    tuitionPaid: false,
+    notes: ''
+  });
   const [inventoryCampusFilter, setInventoryCampusFilter] = useState('Sede Parque El Retiro');
   const [leadsView, setLeadsView] = useState('list');
   const [tasksView, setTasksView] = useState('board');
@@ -945,13 +958,43 @@ function App() {
     notify('Datos actualizados correctamente');
   };
 
-  const handleToggleTuition = (studentId) => {
-    setStudents((prev) =>
-      prev.map((s) => (s.id === studentId ? { ...s, tuitionPaid: !s.tuitionPaid } : s))
-    );
-    const st = students.find((s) => s.id === studentId);
-    addAudit('Judith Cañizalez', `Cambió estado de mensualidad de ${st?.name || ''}`);
-    notify('Estado de mensualidad actualizado');
+  const handleCreateStudent = (e) => {
+    e.preventDefault();
+    if (!newStudentForm.name.trim()) {
+      notify('Escribe el nombre y apellido del tenista o atleta');
+      return;
+    }
+    const created = {
+      id: `stu-${Date.now()}`,
+      name: newStudentForm.name.trim(),
+      phone: newStudentForm.phone.trim(),
+      type: newStudentForm.type,
+      level: newStudentForm.level.trim() || 'General',
+      campus: newStudentForm.campus,
+      tuitionEur: parseFloat(newStudentForm.tuitionEur) || 0,
+      tuitionPaid: Boolean(newStudentForm.tuitionPaid),
+      notes: newStudentForm.notes.trim()
+    };
+    setStudents((prev) => [created, ...prev]);
+    addAudit(currentSession.name, `Registró nuevo alumno (${created.type}): ${created.name}`);
+    setNewStudentForm({
+      name: '',
+      phone: '',
+      type: 'Tenis',
+      level: 'Principiante',
+      campus: 'Sede Parque El Retiro',
+      tuitionEur: 60,
+      tuitionPaid: false,
+      notes: ''
+    });
+    setShowAddStudentModal(false);
+    notify(`${created.name} agregado a la base de datos`);
+  };
+
+  const handleDeleteStudent = (student) => {
+    setStudents((prev) => prev.filter((s) => s.id !== student.id));
+    addAudit(currentSession.name, `Eliminó ficha de ${student.name}`);
+    notify(`${student.name} eliminado`);
   };
 
   const handleAddExpense = () => {
@@ -1899,15 +1942,24 @@ function App() {
               <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold text-sm text-[#0f172a]">Tenistas y Atletas (Doble Tasa)</h3>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
-                    <input
-                      type="text"
-                      placeholder="Buscar por nombre o sede..."
-                      value={studentSearch}
-                      onChange={(e) => setStudentSearch(e.target.value)}
-                      className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs w-64"
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddStudentModal(true)}
+                      className="px-3 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold text-xs flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Nuevo Tenista / Atleta
+                    </button>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
+                      <input
+                        type="text"
+                        placeholder="Buscar por nombre o sede..."
+                        value={studentSearch}
+                        onChange={(e) => setStudentSearch(e.target.value)}
+                        className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs w-64"
+                      />
+                    </div>
                   </div>
                 </div>
                 <div className="space-y-2.5">
@@ -1942,6 +1994,9 @@ function App() {
                             </button>
                             <button type="button" onClick={() => handleWhatsApp(s)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-1 cursor-pointer">
                               <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                            </button>
+                            <button type="button" onClick={() => handleDeleteStudent(s)} className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold flex items-center gap-1 cursor-pointer">
+                              <Trash2 className="w-3.5 h-3.5" /> Eliminar
                             </button>
                           </div>
                         </div>
@@ -2566,82 +2621,86 @@ function App() {
         </div>
       )}
 
-      {showAccountModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveAccount}
-            className="bg-white rounded-2xl p-5 max-w-md w-full space-y-3 border-2 border-[#fbbf24]"
-          >
+      {showAddStudentModal && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateStudent} className="bg-white rounded-2xl p-5 max-w-md w-full space-y-3 border-2 border-[#fbbf24]">
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-sm text-[#0f172a]">Mi cuenta — {currentSession.name}</h3>
-                <p className="text-[11px] text-slate-500">{currentSession.roleTitle} • Cambia tu usuario y PIN</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAccountModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
-              >
+              <h3 className="font-bold text-sm text-[#0f172a]">Nuevo Tenista / Atleta</h3>
+              <button type="button" onClick={() => setShowAddStudentModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2.5 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Usuario</label>
+            <div className="space-y-2 text-xs">
+              <input
+                type="text"
+                placeholder="Nombre y apellido *"
+                value={newStudentForm.name}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Teléfono (ej. +58 412 555 0000)"
+                value={newStudentForm.phone}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, phone: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={newStudentForm.type}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, type: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="Tenis">Tenis</option>
+                  <option value="GYM GMC">GYM GMC</option>
+                </select>
+                <select
+                  value={newStudentForm.campus}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, campus: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="Sede Parque El Retiro">Sede Parque El Retiro</option>
+                  <option value="La Casona">La Casona</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  value={accountForm.username}
-                  onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-300"
-                  required
+                  placeholder="Nivel / Categoría"
+                  value={newStudentForm.level}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, level: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300"
                 />
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">PIN actual (obligatorio)</label>
                 <input
-                  type="password"
-                  inputMode="numeric"
-                  placeholder="Ingresa tu PIN actual"
-                  value={accountForm.currentPin}
-                  onChange={(e) => setAccountForm({ ...accountForm, currentPin: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-300"
-                  required
+                  type="number"
+                  step="0.01"
+                  placeholder="Mensualidad (€)"
+                  value={newStudentForm.tuitionEur}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, tuitionEur: e.target.value })}
+                  className="p-2.5 rounded-xl border border-slate-300"
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Nuevo PIN (opcional)</label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    placeholder="Mínimo 4 dígitos"
-                    value={accountForm.newPin}
-                    onChange={(e) => setAccountForm({ ...accountForm, newPin: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Confirmar nuevo PIN</label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    placeholder="Repite el nuevo PIN"
-                    value={accountForm.confirmPin}
-                    onChange={(e) => setAccountForm({ ...accountForm, confirmPin: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
-              </div>
+              <input
+                type="text"
+                placeholder="Notas (horarios, observaciones)"
+                value={newStudentForm.notes}
+                onChange={(e) => setNewStudentForm({ ...newStudentForm, notes: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300"
+              />
+              <label className="flex items-center gap-2 pt-1 font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={newStudentForm.tuitionPaid}
+                  onChange={(e) => setNewStudentForm({ ...newStudentForm, tuitionPaid: e.target.checked })}
+                />
+                Mensualidad inicial ya pagada
+              </label>
             </div>
-            {accountError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold text-xs">
-                {accountError}
-              </div>
-            )}
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowAccountModal(false)}
+                onClick={() => setShowAddStudentModal(false)}
                 className="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer"
               >
                 Cancelar
@@ -2650,7 +2709,7 @@ function App() {
                 type="submit"
                 className="px-4 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] text-xs font-bold cursor-pointer"
               >
-                Guardar cambios
+                Guardar Tenista / Atleta
               </button>
             </div>
           </form>
