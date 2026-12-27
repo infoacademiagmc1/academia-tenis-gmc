@@ -218,9 +218,37 @@ const INITIAL_LEADS = [
     phone: '+58 412 555 0909',
     campus: 'Sede Parque El Retiro',
     interest: 'Tenis Adultos',
-    status: 'Nuevo'
+    preferredSchedule: 'Lunes y Miércoles 4:00 PM',
+    nextFollowUpDate: '',
+    notes: 'Interesado en evaluación de nivel.',
+    status: 'Por contactar / Nuevo'
   }
 ];
+
+const LEAD_STATUSES = [
+  'Por contactar / Nuevo',
+  'Evaluación agendada',
+  'En lista de espera (Sin cupo)',
+  'Inscrito / Convertido',
+  'Descartado'
+];
+
+const getLeadStatusBadgeClass = (status) => {
+  switch (status) {
+    case 'Evaluación agendada':
+      return 'bg-sky-100 text-sky-800';
+    case 'En lista de espera (Sin cupo)':
+      return 'bg-amber-100 text-amber-800';
+    case 'Inscrito / Convertido':
+      return 'bg-emerald-100 text-emerald-800';
+    case 'Descartado':
+      return 'bg-slate-200 text-slate-600';
+    case 'Por contactar / Nuevo':
+    case 'Nuevo':
+    default:
+      return 'bg-purple-100 text-purple-800';
+  }
+};
 
 const INITIAL_STAFF_ATTENDANCE = [
   {
@@ -280,6 +308,8 @@ function AcademiaGMCApp() {
   const [storeCampusFilter, setStoreCampusFilter] = useState('Sede Parque El Retiro');
   const [storeOrdersView, setStoreOrdersView] = useState('all'); // 'all' | 'today'
   const [storeOrdersOnlyCampus, setStoreOrdersOnlyCampus] = useState(false);
+  const [leadStatusFilter, setLeadStatusFilter] = useState('Todos');
+
   // Modales
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState(null);
@@ -327,7 +357,11 @@ function AcademiaGMCApp() {
     name: '',
     phone: '',
     campus: 'Sede Parque El Retiro',
-    interest: ''
+    interest: '',
+    preferredSchedule: '',
+    nextFollowUpDate: '',
+    notes: '',
+    status: 'Por contactar / Nuevo'
   });
   const [newAttendanceForm, setNewAttendanceForm] = useState({
     staffName: 'Hector Miranda',
@@ -772,14 +806,73 @@ function AcademiaGMCApp() {
       id: `lead-${Date.now()}`,
       ...newLeadForm,
       name: newLeadForm.name.trim(),
-      status: 'Nuevo'
+      status: newLeadForm.status || 'Por contactar / Nuevo'
     };
     const nextLeads = [created, ...leads];
     setLeads(nextLeads);
     syncToCloud({ leads: nextLeads });
-    addAudit(`Registró interesado: ${created.name}.`);
-    setNewLeadForm({ name: '', phone: '', campus: 'Sede Parque El Retiro', interest: '' });
+    addAudit(`Registró interesado: ${created.name} (${created.status}).`);
+    setNewLeadForm({
+      name: '',
+      phone: '',
+      campus: 'Sede Parque El Retiro',
+      interest: '',
+      preferredSchedule: '',
+      nextFollowUpDate: '',
+      notes: '',
+      status: 'Por contactar / Nuevo'
+    });
     showToast('Interesado agregado.');
+  };
+
+  const handleUpdateLeadStatus = (leadId, nextStatus) => {
+    const nextLeads = leads.map((l) => (l.id === leadId ? { ...l, status: nextStatus } : l));
+    setLeads(nextLeads);
+    syncToCloud({ leads: nextLeads });
+    const target = nextLeads.find((l) => l.id === leadId);
+    if (target) addAudit(`Actualizó estado de interesado ${target.name} a ${nextStatus}.`);
+    showToast('Estado de seguimiento actualizado.');
+  };
+
+  const handleUpdateLeadNotes = (leadId, notes) => {
+    const nextLeads = leads.map((l) => (l.id === leadId ? { ...l, notes } : l));
+    setLeads(nextLeads);
+    syncToCloud({ leads: nextLeads });
+  };
+
+  const handleConvertLeadToStudent = (lead) => {
+    if (!canManageStudents) return;
+    const exists = students.some(
+      (s) => s.name.trim().toLowerCase() === (lead.name || '').trim().toLowerCase()
+    );
+    if (!exists) {
+      const createdStudent = {
+        id: `stu-${Date.now()}`,
+        name: lead.name.trim(),
+        phone: lead.phone || '',
+        type: 'Tenis',
+        campus: lead.campus || 'Sede Parque El Retiro',
+        level: lead.interest || 'Principiante',
+        planType: 'Grupo de 4',
+        daysPerWeek: 2,
+        tuitionEur: getPlanPriceEur('Grupo de 4', 2),
+        tuitionPaid: false,
+        dependencyType: 'Independiente',
+        tutorName: '',
+        tutorPhone: '',
+        notes: [lead.preferredSchedule, lead.notes].filter(Boolean).join(' • ')
+      };
+      const nextStudents = [createdStudent, ...students];
+      setStudents(nextStudents);
+      syncToCloud({ students: nextStudents });
+      addAudit(`Convirtió al interesado ${lead.name} en Tenista activo.`);
+    }
+    const nextLeads = leads.map((l) =>
+      l.id === lead.id ? { ...l, status: 'Inscrito / Convertido' } : l
+    );
+    setLeads(nextLeads);
+    syncToCloud({ leads: nextLeads });
+    showToast(`${lead.name} pasó a Tenistas y Atletas.`);
   };
 
   const handleAddStaffAttendance = (e) => {
@@ -1176,9 +1269,6 @@ function AcademiaGMCApp() {
                         <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-800">
                           €{getStudentTotalTuitionEur(s)} (Bs.{' '}
                           {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
-                        </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-800">
-                          €{s.tuitionEur} (Bs. {(s.tuitionEur * eurRate).toFixed(2)})
                         </span>
                         <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-bold">
                           Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
@@ -1827,71 +1917,211 @@ function AcademiaGMCApp() {
         )}
 
         {/* ==========================================
-            PESTAÑA: INTERESADOS
+            PESTAÑA: INTERESADOS / LISTA DE ESPERA
         ========================================== */}
-        {activeTab === 'leads' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <h2 className="font-extrabold text-sm text-[#0f172a]">Interesados / Prospectos</h2>
-            <form onSubmit={handleAddLead} className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-              <input
-                type="text"
-                placeholder="Nombre"
-                value={newLeadForm.name}
-                onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <input
-                type="text"
-                placeholder="Teléfono"
-                value={newLeadForm.phone}
-                onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <select
-                value={newLeadForm.campus}
-                onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white"
-              >
-                {CAMPUSES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Interés (ej: Tenis Adultos)"
-                value={newLeadForm.interest}
-                onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-              >
-                + Agregar
-              </button>
-            </form>
-            <div className="space-y-2 text-xs">
-              {leads.map((l) => (
-                <div
-                  key={l.id}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="font-bold text-[#0f172a]">{l.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {l.phone} • {l.campus} • {l.interest}
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[10px]">
-                    {l.status}
-                  </span>
+        {activeTab === 'leads' && (() => {
+          const filteredLeads = leads.filter((l) => {
+            if (leadStatusFilter === 'Todos') return true;
+            const normalized = l.status === 'Nuevo' ? 'Por contactar / Nuevo' : l.status;
+            return normalized === leadStatusFilter;
+          });
+
+          return (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-extrabold text-sm text-[#0f172a]">
+                    Interesados / Lista de Seguimiento y Espera
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Registra evaluaciones, cupos en espera y próximo seguimiento sin perder contactos.
+                  </p>
                 </div>
-              ))}
+                <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">
+                  {filteredLeads.length} {filteredLeads.length === 1 ? 'registro' : 'registros'}
+                </span>
+              </div>
+
+              <form onSubmit={handleAddLead} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nombre completo"
+                    value={newLeadForm.name}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Teléfono"
+                    value={newLeadForm.phone}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <select
+                    value={newLeadForm.campus}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    {CAMPUSES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={newLeadForm.status}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, status: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                  >
+                    {LEAD_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nivel / Edad / Disciplina"
+                    value={newLeadForm.interest}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Días y horarios que busca"
+                    value={newLeadForm.preferredSchedule}
+                    onChange={(e) =>
+                      setNewLeadForm({ ...newLeadForm, preferredSchedule: e.target.value })
+                    }
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <input
+                    type="date"
+                    title="Fecha de próximo seguimiento"
+                    value={newLeadForm.nextFollowUpDate}
+                    onChange={(e) =>
+                      setNewLeadForm({ ...newLeadForm, nextFollowUpDate: e.target.value })
+                    }
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                  >
+                    + Agregar Interesado
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Notas rápidas de seguimiento (ej: evaluación del entrenador, disponibilidad deseada...)"
+                  value={newLeadForm.notes}
+                  onChange={(e) => setNewLeadForm({ ...newLeadForm, notes: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                />
+              </form>
+
+              {/* Filtros rápidos por estado */}
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {['Todos', ...LEAD_STATUSES].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setLeadStatusFilter(st)}
+                    className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                      leadStatusFilter === st
+                        ? 'bg-[#0f172a] text-[#fbbf24]'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                {filteredLeads.length === 0 ? (
+                  <div className="text-center py-6 text-slate-500">
+                    No hay interesados en este estado.
+                  </div>
+                ) : (
+                  filteredLeads.map((l) => {
+                    const displayStatus = l.status === 'Nuevo' ? 'Por contactar / Nuevo' : l.status;
+                    return (
+                      <div
+                        key={l.id}
+                        className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="font-black text-sm text-[#0f172a]">{l.name}</div>
+                            <div className="text-[11px] text-slate-600">
+                              {l.phone || 'Sin teléfono'} • {l.campus} • {l.interest || 'Sin disciplina'}
+                            </div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 mt-0.5">
+                              {l.preferredSchedule && (
+                                <span>
+                                  <strong>Horario:</strong> {l.preferredSchedule}
+                                </span>
+                              )}
+                              {l.nextFollowUpDate && (
+                                <span>
+                                  <strong>Próx. seguimiento:</strong> {l.nextFollowUpDate}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`px-2.5 py-1 rounded-lg font-bold text-[10px] ${getLeadStatusBadgeClass(
+                                displayStatus
+                              )}`}
+                            >
+                              {displayStatus}
+                            </span>
+                            <select
+                              value={displayStatus}
+                              onChange={(e) => handleUpdateLeadStatus(l.id, e.target.value)}
+                              className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold"
+                            >
+                              {LEAD_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            {canManageStudents && displayStatus !== 'Inscrito / Convertido' && (
+                              <button
+                                type="button"
+                                onClick={() => handleConvertLeadToStudent(l)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                              >
+                                Pasar a Tenistas
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={l.notes || ''}
+                          onChange={(e) => handleUpdateLeadNotes(l.id, e.target.value)}
+                          placeholder="Notas rápidas de seguimiento..."
+                          className="w-full p-2 rounded-xl border border-slate-200 bg-white text-[11px]"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ==========================================
             PESTAÑA: ASISTENCIA STAFF
