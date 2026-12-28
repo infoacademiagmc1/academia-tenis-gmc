@@ -338,6 +338,9 @@ function AcademiaGMCApp() {
   const [leads, setLeads] = useState(INITIAL_LEADS);
   const [staffAttendance, setStaffAttendance] = useState(INITIAL_STAFF_ATTENDANCE);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [tasksForJudith, setTasksForJudith] = useState([]);
+  const [showTasksModal, setShowTasksModal] = useState(false);
+  const [newTaskText, setNewTaskText] = useState('');
 
   // Filtros y vistas
   const [searchQuery, setSearchQuery] = useState('');
@@ -474,6 +477,7 @@ function AcademiaGMCApp() {
             if (Array.isArray(data.leads)) setLeads(data.leads);
             if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
             if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
+            if (Array.isArray(data.tasksForJudith)) setTasksForJudith(data.tasksForJudith);
           }
           setCloudStatus('cloud');
         },
@@ -998,6 +1002,32 @@ function AcademiaGMCApp() {
     showToast('Asistencia registrada.');
   };
 
+  const handleAddTaskForJudith = (e) => {
+    e.preventDefault();
+    if (!newTaskText.trim()) return;
+    const created = {
+      id: `task-${Date.now()}`,
+      text: newTaskText.trim(),
+      createdBy: currentSession?.name || 'Margaret Blanco',
+      createdAt: new Date().toLocaleString('es-VE'),
+      done: false
+    };
+    const nextTasks = [created, ...tasksForJudith];
+    setTasksForJudith(nextTasks);
+    syncToCloud({ tasksForJudith: nextTasks });
+    addAudit(`Envió tarea para Judith: ${created.text}`);
+    setNewTaskText('');
+    showToast('Tarea enviada para Judith.');
+  };
+
+  const handleToggleTaskForJudith = (taskId) => {
+    const nextTasks = tasksForJudith.map((t) =>
+      t.id === taskId ? { ...t, done: !t.done } : t
+    );
+    setTasksForJudith(nextTasks);
+    syncToCloud({ tasksForJudith: nextTasks });
+  };
+
   // ==========================================
   // Pantalla de Inicio de Sesión
   // ==========================================
@@ -1099,6 +1129,23 @@ function AcademiaGMCApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            {(isCoordinator || currentSession.role === 'Administradora') && (
+              <button
+                type="button"
+                onClick={() => setShowTasksModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#fbbf24] text-[#0f172a] hover:bg-amber-300 text-xs font-extrabold cursor-pointer"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span>
+                  {isCoordinator ? 'Tareas para Judith' : 'Tareas de Margaret'}
+                </span>
+                {tasksForJudith.filter((t) => !t.done).length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#0f172a] text-[#fbbf24] text-[10px] font-black">
+                    {tasksForJudith.filter((t) => !t.done).length}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -3498,6 +3545,86 @@ function AcademiaGMCApp() {
       {/* ==========================================
           MODAL: MI CUENTA
       ========================================== */}
+      {showTasksModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 max-h-[85vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-black text-base text-[#0f172a]">
+                {isCoordinator ? 'Tareas para Judith' : 'Tareas enviadas por Margaret'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTasksModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {isCoordinator && (
+              <form onSubmit={handleAddTaskForJudith} className="space-y-2 text-xs">
+                <textarea
+                  rows={2}
+                  placeholder="Escribe la tarea o recordatorio para Judith..."
+                  value={newTaskText}
+                  onChange={(e) => setNewTaskText(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                >
+                  + Enviar tarea a Judith
+                </button>
+              </form>
+            )}
+
+            <div className="space-y-2 text-xs">
+              {tasksForJudith.length === 0 ? (
+                <div className="text-center py-6 text-slate-500">
+                  No hay tareas registradas.
+                </div>
+              ) : (
+                tasksForJudith.map((t) => (
+                  <div
+                    key={t.id}
+                    className={`p-3 rounded-xl border flex items-start justify-between gap-2 ${
+                      t.done
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div
+                        className={`font-bold ${
+                          t.done ? 'line-through text-slate-500' : 'text-[#0f172a]'
+                        }`}
+                      >
+                        {t.text}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {t.createdBy} • {t.createdAt}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTaskForJudith(t.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                        t.done
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-amber-100 text-[#0f172a]'
+                      }`}
+                    >
+                      {t.done ? 'Lista' : 'Pendiente'}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showAccountModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
