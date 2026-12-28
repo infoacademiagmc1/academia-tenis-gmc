@@ -1292,7 +1292,58 @@ function AcademiaGMCApp() {
               <div className="text-center py-10 text-sm text-slate-500">
                 No se encontraron tenistas o atletas.
               </div>
+            ) : isCoordinator ? (
+              /* Vista compacta y moderna exclusiva para Coordinadora (Margaret) */
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredStudents.map((s) => (
+                  <div
+                    key={s.id}
+                    onClick={() => {
+                      setSelectedStudentDetail(s);
+                      setStudentDetailTab('ficha');
+                    }}
+                    className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#fbbf24] hover:shadow-sm transition cursor-pointer flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-bold text-sm text-[#0f172a] leading-snug">
+                          {s.name}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                          {s.type}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {s.level} • {s.campus}
+                      </div>
+                      {s.phone && (
+                        <div className="text-xs font-medium text-slate-700 pt-0.5">
+                          {s.phone}
+                        </div>
+                      )}
+                      {s.dependencyType === 'Dependiente' && (
+                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/70 rounded-lg px-2 py-1 font-medium">
+                          Tutor: {s.tutorName || 'Sin nombre'}
+                          {s.tutorPhone ? ` • ${s.tutorPhone}` : ''}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedStudentDetail(s);
+                        setStudentDetailTab('ficha');
+                      }}
+                      className="w-full py-1.5 rounded-xl bg-slate-100 hover:bg-[#0f172a] hover:text-[#fbbf24] text-[#0f172a] font-bold text-xs transition cursor-pointer"
+                    >
+                      Ver contacto / Horario
+                    </button>
+                  </div>
+                ))}
+              </div>
             ) : (
+              /* Vista amplia y legible aprobada para Judith (Administradora) y Dueño */
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredStudents.map((s) => {
                   const storeDebt = getStudentStoreDebt(s.id);
