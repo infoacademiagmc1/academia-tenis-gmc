@@ -452,6 +452,7 @@ function AcademiaGMCApp() {
   const canManageInventory = currentSession && currentSession.role === 'Administradora';
   const canRegisterStoreSale = currentSession && currentSession.role === 'Coordinadora';
   const canToggleStorePaid = currentSession && currentSession.role === 'Coordinadora';
+  const isCoordinator = currentSession && currentSession.role === 'Coordinadora';
   const isOwnerOrAdmin =
     currentSession && ['Dueño', 'Administradora'].includes(currentSession.role);
   const canManageStudents =
@@ -1266,20 +1267,21 @@ function AcademiaGMCApp() {
 
             {/* Filtro rápido por estado de pago */}
             <div className="flex flex-wrap items-center gap-2">
-              {['Todos', 'Pendientes', 'Pagados'].map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setPaymentStatusFilter(status)}
-                  className={`px-4 py-2 rounded-xl text-sm font-bold cursor-pointer transition ${
-                    paymentStatusFilter === status
-                      ? 'bg-[#0f172a] text-[#fbbf24] shadow-sm'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {status}
-                </button>
-              ))}
+              {!isCoordinator &&
+                ['Todos', 'Pendientes', 'Pagados'].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setPaymentStatusFilter(status)}
+                    className={`px-4 py-2 rounded-xl text-sm font-bold cursor-pointer transition ${
+                      paymentStatusFilter === status
+                        ? 'bg-[#0f172a] text-[#fbbf24] shadow-sm'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
               <span className="ml-auto text-sm text-slate-500 font-semibold">
                 {filteredStudents.length}{' '}
                 {filteredStudents.length === 1 ? 'resultado' : 'resultados'}
@@ -1316,22 +1318,60 @@ function AcademiaGMCApp() {
                               {s.phone}
                             </div>
                           )}
+                          {isCoordinator && s.dependencyType === 'Dependiente' && (
+                            <div className="text-xs sm:text-sm text-amber-800 font-semibold mt-1">
+                              Tutor: {s.tutorName || 'Sin nombre'}
+                              {s.tutorPhone ? ` • ${s.tutorPhone}` : ''}
+                            </div>
+                          )}
                         </div>
+                        {!isCoordinator && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (canManageStudents) handleToggleTuition(s.id);
+                            }}
+                            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 ${
+                              canManageStudents ? 'cursor-pointer' : 'cursor-default'
+                            } ${
+                              s.tuitionPaid
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : 'bg-rose-100 text-rose-800 border border-rose-200'
+                            }`}
+                          >
+                            {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
+                          </button>
+                        )}
+                      </div>
+
+                      {!isCoordinator && (
+                        <div className="flex flex-wrap gap-2 text-xs sm:text-sm">
+                          <span className="px-3 py-1 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold">
+                            {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
+                            {s.secondaryPlan ? ' + 2do plan' : ''}
+                          </span>
+                          <span className="px-3 py-1 rounded-xl bg-white border border-slate-300 font-bold text-slate-800">
+                            €{getStudentTotalTuitionEur(s)} (Bs.{' '}
+                            {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
+                          </span>
+                          <span className="px-3 py-1 rounded-xl bg-sky-100 text-sky-900 font-bold">
+                            Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (canManageStudents) handleToggleTuition(s.id);
+                            setSelectedStudentDetail(s);
+                            setStudentDetailTab('ficha');
                           }}
-                          className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 ${
-                            canManageStudents ? 'cursor-pointer' : 'cursor-default'
-                          } ${
-                            s.tuitionPaid
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                              : 'bg-rose-100 text-rose-800 border border-rose-200'
-                          }`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 text-[#0f172a] font-extrabold text-xs sm:text-sm hover:bg-amber-200 cursor-pointer"
                         >
-                          {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
+                          {isCoordinator ? 'Ver contacto / Horario' : 'Ver cuenta / Detalle'}
                         </button>
                       </div>
 
@@ -2814,12 +2854,18 @@ function AcademiaGMCApp() {
               </div>
 
               <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs font-bold">
-                {[
-                  { id: 'ficha', label: 'Ficha Técnica' },
-                  { id: 'consumos', label: 'Consumos' },
-                  { id: 'mensualidad', label: 'Mensualidad' },
-                  { id: 'programa', label: 'Programa de Entrenamiento' }
-                ].map((tab) => (
+                {(isCoordinator
+                  ? [
+                      { id: 'ficha', label: 'Ficha Técnica' },
+                      { id: 'programa', label: 'Programa de Entrenamiento' }
+                    ]
+                  : [
+                      { id: 'ficha', label: 'Ficha Técnica' },
+                      { id: 'consumos', label: 'Consumos' },
+                      { id: 'mensualidad', label: 'Mensualidad' },
+                      { id: 'programa', label: 'Programa de Entrenamiento' }
+                    ]
+                ).map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
