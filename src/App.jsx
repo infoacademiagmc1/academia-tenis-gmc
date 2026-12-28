@@ -324,6 +324,7 @@ function AcademiaGMCApp() {
   const [editingStudent, setEditingStudent] = useState(null);
   const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
   const [studentDetailTab, setStudentDetailTab] = useState('ficha'); // 'ficha' | 'consumos' | 'mensualidad' | 'programa'
+  const [includeStoreBreakdown, setIncludeStoreBreakdown] = useState(false);
   const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
   const [secondPlanForm, setSecondPlanForm] = useState({
     type: 'GYM GMC',
@@ -2789,6 +2790,15 @@ function AcademiaGMCApp() {
                       <span>Total en Bs.:</span>
                       <span>Bs. {totalIndividualBs.toFixed(2)}</span>
                     </div>
+                    <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeStoreBreakdown}
+                        onChange={(e) => setIncludeStoreBreakdown(e.target.checked)}
+                        className="rounded border-slate-400"
+                      />
+                      <span>Incluir desglose de tienda en el mensaje</span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -2796,7 +2806,17 @@ function AcademiaGMCApp() {
                           current.dependencyType === 'Dependiente' && current.tutorPhone
                             ? current.tutorPhone
                             : current.phone;
-                        const msg = `Hola, estado de cuenta de ${current.name}:\n- Mensualidad pendiente: €${pendingTuitionEur.toFixed(2)} (Bs. ${(pendingTuitionEur * eurRate).toFixed(2)})\n- Tienda pendiente: $${pendingStoreUsd.toFixed(2)} (Bs. ${(pendingStoreUsd * usdRate).toFixed(2)})\n*Total a pagar: Bs. ${totalIndividualBs.toFixed(2)}*`;
+                        const pendingIndividualOrders = studentOrders.filter((o) => !o.paid);
+                        const storeDetailText =
+                          includeStoreBreakdown && pendingIndividualOrders.length > 0
+                            ? `\n\nDetalle de tienda pendiente:\n${pendingIndividualOrders
+                                .map(
+                                  (o) =>
+                                    `  • ${o.qty}x ${o.productName} ($${(parseFloat(o.totalUsd) || 0).toFixed(2)})`
+                                )
+                                .join('\n')}`
+                            : '';
+                        const msg = `Hola, estado de cuenta de ${current.name}:\n- Mensualidad pendiente: €${pendingTuitionEur.toFixed(2)} (Bs. ${(pendingTuitionEur * eurRate).toFixed(2)})\n- Tienda pendiente: $${pendingStoreUsd.toFixed(2)} (Bs. ${(pendingStoreUsd * usdRate).toFixed(2)})${storeDetailText}\n*Total a pagar: Bs. ${totalIndividualBs.toFixed(2)}*`;
                         sendWhatsApp(msg, phone);
                       }}
                       className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
@@ -2836,10 +2856,34 @@ function AcademiaGMCApp() {
                           <span>Total Familiar Bs.:</span>
                           <span>Bs. {famBs.toFixed(2)}</span>
                         </div>
+                        <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-700 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={includeStoreBreakdown}
+                            onChange={(e) => setIncludeStoreBreakdown(e.target.checked)}
+                            className="rounded border-amber-400"
+                          />
+                          <span>Incluir desglose de tienda en el mensaje</span>
+                        </label>
                         <button
                           type="button"
                           onClick={() => {
-                            const msg = `Hola ${current.name}, estado de cuenta familiar (${familyMembers.map((m) => m.name).join(', ')}):\n- Mensualidades pendientes: €${famEur.toFixed(2)}\n- Tienda pendiente: $${famUsd.toFixed(2)}\n*Total Familiar: Bs. ${famBs.toFixed(2)}*`;
+                            const familyMemberIds = familyMembers.map((m) => m.id);
+                            const pendingFamilyOrders = storeOrders.filter(
+                              (o) => familyMemberIds.includes(o.studentId) && !o.paid
+                            );
+                            const famStoreDetailText =
+                              includeStoreBreakdown && pendingFamilyOrders.length > 0
+                                ? `\n\nDetalle de tienda pendiente:\n${pendingFamilyOrders
+                                    .map((o) => {
+                                      const orderedBy = familyMembers.find(
+                                        (m) => m.id === o.studentId
+                                      );
+                                      return `  • ${o.qty}x ${o.productName} ($${(parseFloat(o.totalUsd) || 0).toFixed(2)}) — ${orderedBy?.name || 'Tenista'}`;
+                                    })
+                                    .join('\n')}`
+                                : '';
+                            const msg = `Hola ${current.name}, estado de cuenta familiar (${familyMembers.map((m) => m.name).join(', ')}):\n- Mensualidades pendientes: €${famEur.toFixed(2)}\n- Tienda pendiente: $${famUsd.toFixed(2)}${famStoreDetailText}\n*Total Familiar: Bs. ${famBs.toFixed(2)}*`;
                             sendWhatsApp(msg, current.phone);
                           }}
                           className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
