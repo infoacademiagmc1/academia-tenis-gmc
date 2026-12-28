@@ -2851,6 +2851,7 @@ function AcademiaGMCApp() {
                       0
                     );
                     const famBs = famEur * eurRate + famUsd * usdRate;
+                    const pendingFamilyTuition = familyMembers.filter((m) => !m.tuitionPaid);
                     return (
                       <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-2">
                         <div className="font-black text-[#0f172a]">
@@ -2863,6 +2864,22 @@ function AcademiaGMCApp() {
                           <span>Mensualidades pendientes:</span>
                           <span>€{famEur.toFixed(2)}</span>
                         </div>
+                        {pendingFamilyTuition.length > 0 && (
+                          <div className="pl-2 space-y-0.5 text-[11px] text-slate-700 border-l-2 border-amber-300">
+                            {pendingFamilyTuition.map((m) => {
+                              const totalM = getStudentTotalTuitionEur(m);
+                              return (
+                                <div key={m.id} className="flex justify-between gap-2">
+                                  <span>
+                                    • {m.name} ({m.planType || 'Grupo de 4'}
+                                    {m.secondaryPlan ? ' + 2do plan' : ''})
+                                  </span>
+                                  <span className="font-semibold">€{totalM.toFixed(2)}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         <div className="flex justify-between font-bold">
                           <span>Tienda pendiente:</span>
                           <span>${famUsd.toFixed(2)}</span>
@@ -2887,9 +2904,8 @@ function AcademiaGMCApp() {
                             const pendingFamilyOrders = storeOrders.filter(
                               (o) => familyMemberIds.includes(o.studentId) && !o.paid
                             );
-                            const pendingFamilyTuition = familyMembers.filter((m) => !m.tuitionPaid);
                             const famTuitionDetailText =
-                              includeStoreBreakdown && pendingFamilyTuition.length > 0
+                              pendingFamilyTuition.length > 0
                                 ? `\n\nDetalle de mensualidades pendientes:\n${pendingFamilyTuition
                                     .map((m) => {
                                       const totalM = getStudentTotalTuitionEur(m);
