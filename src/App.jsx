@@ -271,6 +271,8 @@ const getSlotAttendanceStyle = (typeId = 'regular') => {
   return found || SLOT_ATTENDANCE_TYPES[0];
 };
 
+const INITIAL_STAFF_ATTENDANCE = [];
+
 function AcademiaGMCApp() {
   // Usuarios y sesión
   const [users, setUsers] = useState(INITIAL_USERS);
