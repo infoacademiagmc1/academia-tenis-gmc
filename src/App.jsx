@@ -281,9 +281,20 @@ function initCloudServices() {
   try {
     const rawConfig =
       typeof __firebase_config !== 'undefined' ? __firebase_config : null;
-    const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+    let env = {};
+    try {
+      if (typeof process !== 'undefined' && process.env) {
+        env = process.env;
+      } else if (typeof window !== 'undefined' && window.__ENV__) {
+        env = window.__ENV__;
+      }
+    } catch {
+      env = {};
+    }
     const config = rawConfig
-      ? JSON.parse(rawConfig)
+      ? typeof rawConfig === 'string'
+        ? JSON.parse(rawConfig)
+        : rawConfig
       : env.VITE_FIREBASE_API_KEY
       ? {
           apiKey: env.VITE_FIREBASE_API_KEY,
@@ -410,60 +421,73 @@ function AcademiaGMCApp() {
 
   // Paso 1: Inicialización y autenticación previa obligatoria
   useEffect(() => {
-    const services = initCloudServices();
-    if (!services) return;
-    setDb(services.db);
+    let unsubscribeAuth = null;
+    try {
+      const services = initCloudServices();
+      if (!services || !services.auth || !services.db) return;
+      setDb(services.db);
 
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(services.auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(services.auth);
+      const initAuth = async () => {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(services.auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(services.auth);
+          }
+        } catch {
+          setCloudStatus('error');
         }
-      } catch {
-        setCloudStatus('error');
-      }
+      };
+      initAuth();
+
+      unsubscribeAuth = onAuthStateChanged(services.auth, (user) => {
+        setCloudUser(user);
+      });
+    } catch {
+      setCloudStatus('local');
+    }
+
+    return () => {
+      if (typeof unsubscribeAuth === 'function') unsubscribeAuth();
     };
-    initAuth();
-
-    const unsubscribeAuth = onAuthStateChanged(services.auth, (user) => {
-      setCloudUser(user);
-    });
-
-    return () => unsubscribeAuth();
   }, []);
 
   // Paso 2: Sincronización en tiempo real una vez autenticado
   useEffect(() => {
     if (!db || !cloudUser) return;
-
-    const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'gmc_academy', 'main_state');
-    const unsubscribe = onSnapshot(
-      stateDocRef,
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          if (Array.isArray(data.users)) setUsers(data.users);
-          if (Array.isArray(data.students)) setStudents(data.students);
-          if (Array.isArray(data.schedules)) setSchedules(data.schedules);
-          if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
-          if (typeof data.usdRate === 'number') setUsdRate(data.usdRate);
-          if (Array.isArray(data.products)) setProducts(data.products);
-          if (Array.isArray(data.storeOrders)) setStoreOrders(data.storeOrders);
-          if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-          if (Array.isArray(data.leads)) setLeads(data.leads);
-          if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
-          if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
+    let unsubscribe = null;
+    try {
+      const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'gmc_academy', 'main_state');
+      unsubscribe = onSnapshot(
+        stateDocRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (Array.isArray(data.users)) setUsers(data.users);
+            if (Array.isArray(data.students)) setStudents(data.students);
+            if (Array.isArray(data.schedules)) setSchedules(data.schedules);
+            if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
+            if (typeof data.usdRate === 'number') setUsdRate(data.usdRate);
+            if (Array.isArray(data.products)) setProducts(data.products);
+            if (Array.isArray(data.storeOrders)) setStoreOrders(data.storeOrders);
+            if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+            if (Array.isArray(data.leads)) setLeads(data.leads);
+            if (Array.isArray(data.staffAttendance)) setStaffAttendance(data.staffAttendance);
+            if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
+          }
+          setCloudStatus('cloud');
+        },
+        () => {
+          setCloudStatus('error');
         }
-        setCloudStatus('cloud');
-      },
-      () => {
-        setCloudStatus('error');
-      }
-    );
+      );
+    } catch {
+      setCloudStatus('error');
+    }
 
-    return () => unsubscribe();
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   }, [db, cloudUser]);
 
   const syncToCloud = async (partial) => {
