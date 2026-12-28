@@ -2842,6 +2842,10 @@ function AcademiaGMCApp() {
 
                   {dependents.length > 0 && (() => {
                     const familyMembers = [current, ...dependents];
+                    const familyMemberIds = familyMembers.map((m) => m.id);
+                    const pendingFamilyOrders = storeOrders.filter(
+                      (o) => familyMemberIds.includes(o.studentId) && !o.paid
+                    );
                     const famEur = familyMembers.reduce(
                       (acc, m) => acc + (m.tuitionPaid ? 0 : getStudentTotalTuitionEur(m)),
                       0
@@ -2884,6 +2888,24 @@ function AcademiaGMCApp() {
                           <span>Tienda pendiente:</span>
                           <span>${famUsd.toFixed(2)}</span>
                         </div>
+                        {pendingFamilyOrders.length > 0 && (
+                          <div className="pl-2 space-y-0.5 text-[11px] text-slate-700 border-l-2 border-amber-300">
+                            {pendingFamilyOrders.map((o) => {
+                              const orderedBy = familyMembers.find((m) => m.id === o.studentId);
+                              return (
+                                <div key={o.id} className="flex justify-between gap-2">
+                                  <span>
+                                    • {o.qty}x {o.productName} —{' '}
+                                    <strong>{orderedBy?.name || 'Tenista'}</strong>
+                                  </span>
+                                  <span className="font-semibold">
+                                    ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         <div className="border-t border-amber-300 pt-2 flex justify-between font-black text-sm text-[#0f172a]">
                           <span>Total Familiar Bs.:</span>
                           <span>Bs. {famBs.toFixed(2)}</span>
@@ -2900,10 +2922,6 @@ function AcademiaGMCApp() {
                         <button
                           type="button"
                           onClick={() => {
-                            const familyMemberIds = familyMembers.map((m) => m.id);
-                            const pendingFamilyOrders = storeOrders.filter(
-                              (o) => familyMemberIds.includes(o.studentId) && !o.paid
-                            );
                             const famTuitionDetailText =
                               pendingFamilyTuition.length > 0
                                 ? `\n\nDetalle de mensualidades pendientes:\n${pendingFamilyTuition
