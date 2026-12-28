@@ -2807,6 +2807,21 @@ function AcademiaGMCApp() {
                             ? current.tutorPhone
                             : current.phone;
                         const pendingIndividualOrders = studentOrders.filter((o) => !o.paid);
+                        const tuitionDetailLines = [];
+                        if (!current.tuitionPaid) {
+                          tuitionDetailLines.push(
+                            `  • ${current.planType || 'Grupo de 4'} (${current.daysPerWeek || 2} d/sem): €${(parseFloat(current.tuitionEur) || 0).toFixed(2)}`
+                          );
+                          if (current.secondaryPlan) {
+                            tuitionDetailLines.push(
+                              `  • 2do Plan (${current.secondaryPlan.type} - ${current.secondaryPlan.planType}, ${current.secondaryPlan.daysPerWeek} d/sem): €${(parseFloat(current.secondaryPlan.tuitionEur) || 0).toFixed(2)}`
+                            );
+                          }
+                        }
+                        const tuitionDetailText =
+                          includeStoreBreakdown && tuitionDetailLines.length > 0
+                            ? `\n\nDetalle de mensualidad pendiente:\n${tuitionDetailLines.join('\n')}`
+                            : '';
                         const storeDetailText =
                           includeStoreBreakdown && pendingIndividualOrders.length > 0
                             ? `\n\nDetalle de tienda pendiente:\n${pendingIndividualOrders
@@ -2816,7 +2831,7 @@ function AcademiaGMCApp() {
                                 )
                                 .join('\n')}`
                             : '';
-                        const msg = `Hola, estado de cuenta de ${current.name}:\n- Mensualidad pendiente: €${pendingTuitionEur.toFixed(2)} (Bs. ${(pendingTuitionEur * eurRate).toFixed(2)})\n- Tienda pendiente: $${pendingStoreUsd.toFixed(2)} (Bs. ${(pendingStoreUsd * usdRate).toFixed(2)})${storeDetailText}\n*Total a pagar: Bs. ${totalIndividualBs.toFixed(2)}*`;
+                        const msg = `Hola, estado de cuenta de ${current.name}:\n- Mensualidad pendiente: €${pendingTuitionEur.toFixed(2)} (Bs. ${(pendingTuitionEur * eurRate).toFixed(2)})\n- Tienda pendiente: $${pendingStoreUsd.toFixed(2)} (Bs. ${(pendingStoreUsd * usdRate).toFixed(2)})${tuitionDetailText}${storeDetailText}\n*Total a pagar: Bs. ${totalIndividualBs.toFixed(2)}*`;
                         sendWhatsApp(msg, phone);
                       }}
                       className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
@@ -2872,6 +2887,16 @@ function AcademiaGMCApp() {
                             const pendingFamilyOrders = storeOrders.filter(
                               (o) => familyMemberIds.includes(o.studentId) && !o.paid
                             );
+                            const pendingFamilyTuition = familyMembers.filter((m) => !m.tuitionPaid);
+                            const famTuitionDetailText =
+                              includeStoreBreakdown && pendingFamilyTuition.length > 0
+                                ? `\n\nDetalle de mensualidades pendientes:\n${pendingFamilyTuition
+                                    .map((m) => {
+                                      const totalM = getStudentTotalTuitionEur(m);
+                                      return `  • ${m.name} (${m.planType || 'Grupo de 4'}${m.secondaryPlan ? ' + 2do plan' : ''}): €${totalM.toFixed(2)}`;
+                                    })
+                                    .join('\n')}`
+                                : '';
                             const famStoreDetailText =
                               includeStoreBreakdown && pendingFamilyOrders.length > 0
                                 ? `\n\nDetalle de tienda pendiente:\n${pendingFamilyOrders
@@ -2883,7 +2908,7 @@ function AcademiaGMCApp() {
                                     })
                                     .join('\n')}`
                                 : '';
-                            const msg = `Hola ${current.name}, estado de cuenta familiar (${familyMembers.map((m) => m.name).join(', ')}):\n- Mensualidades pendientes: €${famEur.toFixed(2)}\n- Tienda pendiente: $${famUsd.toFixed(2)}${famStoreDetailText}\n*Total Familiar: Bs. ${famBs.toFixed(2)}*`;
+                            const msg = `Hola ${current.name}, estado de cuenta familiar (${familyMembers.map((m) => m.name).join(', ')}):\n- Mensualidades pendientes: €${famEur.toFixed(2)}\n- Tienda pendiente: $${famUsd.toFixed(2)}${famTuitionDetailText}${famStoreDetailText}\n*Total Familiar: Bs. ${famBs.toFixed(2)}*`;
                             sendWhatsApp(msg, current.phone);
                           }}
                           className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
