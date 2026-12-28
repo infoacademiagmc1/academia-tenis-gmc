@@ -259,30 +259,16 @@ const getLeadStatusBadgeClass = (status) => {
   }
 };
 
-const INITIAL_STAFF_ATTENDANCE = [
-  {
-    id: 'att-1',
-    staffName: 'Hector Miranda',
-    status: 'Presente',
-    note: 'Turno mañana',
-    date: new Date().toLocaleDateString('es-VE')
-  }
+const SLOT_ATTENDANCE_TYPES = [
+  { id: 'regular', label: 'Regular', badgeClass: 'bg-amber-100 text-[#0f172a]' },
+  { id: 'lluvia', label: 'Recup. lluvia', badgeClass: 'bg-sky-100 text-sky-900 border border-sky-300' },
+  { id: 'entrenador', label: 'Recup. entrenador', badgeClass: 'bg-orange-100 text-orange-900 border border-orange-300' },
+  { id: 'invitacion', label: 'Invitación', badgeClass: 'bg-purple-100 text-purple-900 border border-purple-300' }
 ];
 
-const initFirestoreSafely = () => {
-  try {
-    const rawConfig =
-      typeof import.meta !== 'undefined' && import.meta.env
-        ? import.meta.env.VITE_FIREBASE_CONFIG
-        : null;
-    if (!rawConfig) return null;
-    const config = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-    if (!config?.apiKey || !config?.projectId) return null;
-    const app = getApps().length > 0 ? getApps()[0] : initializeApp(config);
-    return getFirestore(app);
-  } catch {
-    return null;
-  }
+const getSlotAttendanceStyle = (typeId = 'regular') => {
+  const found = SLOT_ATTENDANCE_TYPES.find((t) => t.id === typeId);
+  return found || SLOT_ATTENDANCE_TYPES[0];
 };
 
 function AcademiaGMCApp() {
@@ -315,6 +301,7 @@ function AcademiaGMCApp() {
   const [campusFilter, setCampusFilter] = useState('Todas');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('Todos'); // 'Todos' | 'Pendientes' | 'Pagados'
   const [scheduleCampusFilter, setScheduleCampusFilter] = useState('Sede Parque El Retiro');
+  const [scheduleAssignType, setScheduleAssignType] = useState('regular');
   const [storeCampusFilter, setStoreCampusFilter] = useState('Sede Parque El Retiro');
   const [storeOrdersView, setStoreOrdersView] = useState('all'); // 'all' | 'today'
   const [storeOrdersOnlyCampus, setStoreOrdersOnlyCampus] = useState(false);
@@ -684,7 +671,7 @@ function AcademiaGMCApp() {
   };
 
   // Gestión de Horarios (solo Coordinadora y Director)
-  const handleAssignStudentToSlot = (campus, day, hour, studentId) => {
+  const handleAssignStudentToSlot = (campus, day, hour, studentId, typeId = 'regular') => {
     if (!canManageSchedules || !studentId) return;
     const existing = schedules.find(
       (sc) => sc.campus === campus && sc.day === day && sc.hour === hour
@@ -693,7 +680,13 @@ function AcademiaGMCApp() {
     if (existing) {
       if (existing.studentIds.includes(studentId)) return;
       nextSchedules = schedules.map((sc) =>
-        sc.id === existing.id ? { ...sc, studentIds: [...sc.studentIds, studentId] } : sc
+        sc.id === existing.id
+          ? {
+              ...sc,
+              studentIds: [...sc.studentIds, studentId],
+              studentMeta: { ...(sc.studentMeta || {}), [studentId]: typeId }
+            }
+          : sc
       );
     } else {
       nextSchedules = [
@@ -703,15 +696,17 @@ function AcademiaGMCApp() {
           campus,
           day,
           hour,
-          studentIds: [studentId]
+          studentIds: [studentId],
+          studentMeta: { [studentId]: typeId }
         }
       ];
     }
     setSchedules(nextSchedules);
     syncToCloud({ schedules: nextSchedules });
     const st = students.find((s) => s.id === studentId);
-    addAudit(`Asignó a ${st?.name || 'tenista'} en ${campus} (${day} ${hour}).`);
-    showToast('Tenista asignado al horario.');
+    const metaLabel = getSlotAttendanceStyle(typeId).label;
+    addAudit(`Asignó a ${st?.name || 'tenista'} (${metaLabel}) en ${campus} (${day} ${hour}).`);
+    showToast(`Tenista asignado (${metaLabel}).`);
   };
 
   const handleRemoveStudentFromSlot = (campus, day, hour, studentId) => {
@@ -719,7 +714,13 @@ function AcademiaGMCApp() {
     const nextSchedules = schedules
       .map((sc) => {
         if (sc.campus === campus && sc.day === day && sc.hour === hour) {
-          return { ...sc, studentIds: sc.studentIds.filter((id) => id !== studentId) };
+          const nextMeta = { ...(sc.studentMeta || {}) };
+          delete nextMeta[studentId];
+          return {
+            ...sc,
+            studentIds: sc.studentIds.filter((id) => id !== studentId),
+            studentMeta: nextMeta
+          };
         }
         return sc;
       })
@@ -1487,6 +1488,34 @@ function AcademiaGMCApp() {
               </div>
             </div>
 
+            {/* Leyenda y selector de tipo de asignación */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold text-slate-600 mr-1">Leyenda:</span>
+                {SLOT_ATTENDANCE_TYPES.map((t) => (
+                  <span key={t.id} className={`px-2 py-0.5 rounded-lg font-bold ${t.badgeClass}`}>
+                    {t.label}
+                  </span>
+                ))}
+              </div>
+              {canManageSchedules && (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-slate-600">Asignar como:</span>
+                  <select
+                    value={scheduleAssignType}
+                    onChange={(e) => setScheduleAssignType(e.target.value)}
+                    className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold text-[#0f172a]"
+                  >
+                    {SLOT_ATTENDANCE_TYPES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse min-w-[700px]">
                 <thead>
@@ -1521,30 +1550,35 @@ function AcademiaGMCApp() {
                             className="p-1.5 border border-slate-200 align-top min-w-[110px]"
                           >
                             <div className="space-y-1">
-                              {slotStudents.map((st) => (
-                                <div
-                                  key={st.id}
-                                  className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-[#0f172a] text-[10px] font-bold"
-                                >
-                                  <span className="truncate">{st.name}</span>
-                                  {canManageSchedules && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleRemoveStudentFromSlot(
-                                          scheduleCampusFilter,
-                                          day,
-                                          hour,
-                                          st.id
-                                        )
-                                      }
-                                      className="text-rose-700 hover:text-rose-900 cursor-pointer"
-                                    >
-                                      ×
-                                    </button>
-                                  )}
-                                </div>
-                              ))}
+                              {slotStudents.map((st) => {
+                                const typeId = slot?.studentMeta?.[st.id] || 'regular';
+                                const styleInfo = getSlotAttendanceStyle(typeId);
+                                return (
+                                  <div
+                                    key={st.id}
+                                    title={styleInfo.label}
+                                    className={`flex items-center justify-between gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${styleInfo.badgeClass}`}
+                                  >
+                                    <span className="truncate">{st.name}</span>
+                                    {canManageSchedules && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleRemoveStudentFromSlot(
+                                            scheduleCampusFilter,
+                                            day,
+                                            hour,
+                                            st.id
+                                          )
+                                        }
+                                        className="text-rose-700 hover:text-rose-900 cursor-pointer"
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
                               {canManageSchedules && (
                                 <select
                                   value=""
@@ -1553,7 +1587,8 @@ function AcademiaGMCApp() {
                                       scheduleCampusFilter,
                                       day,
                                       hour,
-                                      e.target.value
+                                      e.target.value,
+                                      scheduleAssignType
                                     )
                                   }
                                   className="w-full p-1 rounded border border-slate-300 bg-white text-[10px]"
