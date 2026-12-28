@@ -445,6 +445,11 @@ function AcademiaGMCApp() {
 
       unsubscribeAuth = onAuthStateChanged(services.auth, (user) => {
         setCloudUser(user);
+        if (user) {
+  setCloudStatus('cloud');
+} else {
+  setCloudStatus('local');
+}
       });
     } catch {
       setCloudStatus('local');
