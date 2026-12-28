@@ -1253,7 +1253,7 @@ function AcademiaGMCApp() {
                   ))}
                 </select>
               </div>
-              {canManageStudents && (
+              {canManageStudents && !isCoordinator && (
                 <button
                   type="button"
                   onClick={() => setShowAddStudentModal(true)}
@@ -2934,7 +2934,7 @@ function AcademiaGMCApp() {
                       </div>
                     </div>
                   </div>
-                  {canManageStudents && (
+                  {canManageStudents && !isCoordinator && (
                     <button
                       type="button"
                       onClick={() => {
@@ -3203,7 +3203,7 @@ function AcademiaGMCApp() {
                       </div>
                       <div className="text-[11px] text-slate-500">€{current.tuitionEur}</div>
                     </div>
-                    {canManageStudents && (
+                    {canManageStudents && !isCoordinator && (
                       <button
                         type="button"
                         onClick={() => {
@@ -3229,7 +3229,7 @@ function AcademiaGMCApp() {
                           {current.secondaryPlan.scheduleText ? `• ${current.secondaryPlan.scheduleText}` : ''}
                         </div>
                       </div>
-                      {canManageStudents && (
+                      {canManageStudents && !isCoordinator && (
                         <button
                           type="button"
                           onClick={() => handleRemoveSecondPlan(current.id)}
@@ -3240,7 +3240,7 @@ function AcademiaGMCApp() {
                       )}
                     </div>
                   ) : (
-                    canManageStudents && (
+                    canManageStudents && !isCoordinator && (
                       <div className="space-y-2">
                         <button
                           type="button"
