@@ -273,6 +273,20 @@ const getSlotAttendanceStyle = (typeId = 'regular') => {
 
 const INITIAL_STAFF_ATTENDANCE = [];
 
+// Inicialización segura de Firestore (funciona en nube si existen variables de entorno, o en modo local sin fallar)
+function initFirestoreSafely() {
+  try {
+    const rawConfig =
+      typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+    const config = rawConfig ? JSON.parse(rawConfig) : null;
+    if (!config || !config.apiKey) return null;
+    const app = getApps().length ? getApps()[0] : initializeApp(config);
+    return getFirestore(app);
+  } catch {
+    return null;
+  }
+}
+
 function AcademiaGMCApp() {
   // Usuarios y sesión
   const [users, setUsers] = useState(INITIAL_USERS);
