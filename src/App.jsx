@@ -457,7 +457,7 @@ function AcademiaGMCApp() {
     currentSession && ['Dueño', 'Administradora'].includes(currentSession.role);
   const canManageStudents =
     currentSession &&
-    ['Dueño', 'Administradora', 'Coordinadora', 'Director'].includes(currentSession.role);
+    ['Dueño', 'Administradora', 'Director'].includes(currentSession.role);
   const canEditRates = isOwnerOrAdmin;
 
   // Cálculos memorizados
