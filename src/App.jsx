@@ -313,6 +313,7 @@ function AcademiaGMCApp() {
   // Filtros y vistas
   const [searchQuery, setSearchQuery] = useState('');
   const [campusFilter, setCampusFilter] = useState('Todas');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('Todos'); // 'Todos' | 'Pendientes' | 'Pagados'
   const [scheduleCampusFilter, setScheduleCampusFilter] = useState('Sede Parque El Retiro');
   const [storeCampusFilter, setStoreCampusFilter] = useState('Sede Parque El Retiro');
   const [storeOrdersView, setStoreOrdersView] = useState('all'); // 'all' | 'today'
@@ -459,19 +460,18 @@ function AcademiaGMCApp() {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((s) => {
       const matchCampus = campusFilter === 'Todas' || s.campus === campusFilter;
+      const matchPayment =
+        paymentStatusFilter === 'Todos' ||
+        (paymentStatusFilter === 'Pagados' && s.tuitionPaid) ||
+        (paymentStatusFilter === 'Pendientes' && !s.tuitionPaid);
       const matchQuery =
         !q ||
         s.name.toLowerCase().includes(q) ||
         (s.planType || '').toLowerCase().includes(q) ||
         (s.level || '').toLowerCase().includes(q);
-      return matchCampus && matchQuery;
+      return matchCampus && matchPayment && matchQuery;
     });
-  }, [students, searchQuery, campusFilter]);
-
-  const totalEurProjected = useMemo(
-    () => students.reduce((acc, s) => acc + getStudentTotalTuitionEur(s), 0),
-    [students]
-  );
+  }, [students, searchQuery, campusFilter, paymentStatusFilter]);
 
   const totalEurPaid = useMemo(
     () =>
@@ -1193,23 +1193,33 @@ function AcademiaGMCApp() {
             PESTAÑA: TENISTAS Y ATLETAS
         ========================================== */}
         {activeTab === 'students' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-col sm:flex-row gap-2 flex-1">
+              <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Buscar por nombre, plan o nivel..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs"
+                    className="w-full pl-11 pr-10 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
                 <select
                   value={campusFilter}
                   onChange={(e) => setCampusFilter(e.target.value)}
-                  className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                  className="px-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
                 >
                   <option value="Todas">Todas las sedes</option>
                   {CAMPUSES.map((c) => (
@@ -1223,7 +1233,7 @@ function AcademiaGMCApp() {
                 <button
                   type="button"
                   onClick={() => setShowAddStudentModal(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-xs hover:bg-slate-800 cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm hover:bg-slate-800 cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4" />
                   Nuevo Tenista / Atleta
@@ -1231,12 +1241,34 @@ function AcademiaGMCApp() {
               )}
             </div>
 
+            {/* Filtro rápido por estado de pago */}
+            <div className="flex flex-wrap items-center gap-2">
+              {['Todos', 'Pendientes', 'Pagados'].map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setPaymentStatusFilter(status)}
+                  className={`px-4 py-2 rounded-xl text-sm font-bold cursor-pointer transition ${
+                    paymentStatusFilter === status
+                      ? 'bg-[#0f172a] text-[#fbbf24] shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+              <span className="ml-auto text-sm text-slate-500 font-semibold">
+                {filteredStudents.length}{' '}
+                {filteredStudents.length === 1 ? 'resultado' : 'resultados'}
+              </span>
+            </div>
+
             {filteredStudents.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-500">
+              <div className="text-center py-10 text-sm text-slate-500">
                 No se encontraron tenistas o atletas.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredStudents.map((s) => {
                   const storeDebt = getStudentStoreDebt(s.id);
                   return (
@@ -1246,15 +1278,21 @@ function AcademiaGMCApp() {
                         setSelectedStudentDetail(s);
                         setStudentDetailTab('ficha');
                       }}
-                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:border-[#fbbf24] hover:shadow-sm transition cursor-pointer space-y-2"
+                      className="p-5 rounded-2xl border border-slate-200 bg-slate-50 hover:border-[#fbbf24] hover:shadow-md transition cursor-pointer space-y-3"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="font-extrabold text-sm text-[#0f172a]">{s.name}</div>
-                          <div className="text-[11px] text-slate-600">
+                          <div className="font-black text-base sm:text-lg text-[#0f172a]">
+                            {s.name}
+                          </div>
+                          <div className="text-sm text-slate-600 mt-0.5">
                             {s.type} • {s.level} • {s.campus}
                           </div>
-                          {s.phone && <div className="text-[11px] text-slate-500">{s.phone}</div>}
+                          {s.phone && (
+                            <div className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                              {s.phone}
+                            </div>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -1262,63 +1300,74 @@ function AcademiaGMCApp() {
                             e.stopPropagation();
                             if (canManageStudents) handleToggleTuition(s.id);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                          className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 ${
                             canManageStudents ? 'cursor-pointer' : 'cursor-default'
                           } ${
                             s.tuitionPaid
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              : 'bg-rose-100 text-rose-800 border border-rose-200'
                           }`}
                         >
                           {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] font-bold">
+                      <div className="flex flex-wrap gap-2 text-xs sm:text-sm">
+                        <span className="px-3 py-1 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold">
                           {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
                           {s.secondaryPlan ? ' + 2do plan' : ''}
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-800">
+                        <span className="px-3 py-1 rounded-xl bg-white border border-slate-300 font-bold text-slate-800">
                           €{getStudentTotalTuitionEur(s)} (Bs.{' '}
                           {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-bold">
+                        <span className="px-3 py-1 rounded-xl bg-sky-100 text-sky-900 font-bold">
                           Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
                         </span>
                       </div>
 
-                      {canManageStudents && (
-                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-                          <span className="text-[10px] text-slate-400 mr-auto font-semibold">
-                            Toca la tarjeta para ver status completo
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingStudent(s);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            Editar
-                          </button>
-                          {isOwnerOrAdmin && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedStudentDetail(s);
+                            setStudentDetailTab('ficha');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 text-[#0f172a] font-extrabold text-xs sm:text-sm hover:bg-amber-200 cursor-pointer"
+                        >
+                          Ver cuenta / Detalle
+                        </button>
+
+                        {canManageStudents && (
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDeleteStudent(s.id);
+                                setEditingStudent(s);
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs sm:text-sm hover:bg-slate-100 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Eliminar
+                              <Edit3 className="w-4 h-4" />
+                              Editar
                             </button>
-                          )}
-                        </div>
-                      )}
+                            {isOwnerOrAdmin && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteStudent(s.id);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs sm:text-sm hover:bg-rose-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
