@@ -20,6 +20,7 @@ import {
   Lock
 } from 'lucide-react';
 import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 /**
@@ -273,8 +274,10 @@ const getSlotAttendanceStyle = (typeId = 'regular') => {
 
 const INITIAL_STAFF_ATTENDANCE = [];
 
-// Inicialización segura de Firestore (funciona en nube si existen variables de entorno, o en modo local sin fallar)
-function initFirestoreSafely() {
+// Configuración de la aplicación y servicios en la nube
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+function initCloudServices() {
   try {
     const rawConfig =
       typeof __firebase_config !== 'undefined' ? __firebase_config : null;
@@ -293,7 +296,7 @@ function initFirestoreSafely() {
       : null;
     if (!config || !config.apiKey) return null;
     const app = getApps().length ? getApps()[0] : initializeApp(config);
-    return getFirestore(app);
+    return { auth: getAuth(app), db: getFirestore(app) };
   } catch {
     return null;
   }
@@ -310,6 +313,7 @@ function AcademiaGMCApp() {
   const [activeTab, setActiveTab] = useState('students');
   const [toast, setToast] = useState(null);
   const [cloudStatus, setCloudStatus] = useState('local'); // 'local' | 'cloud' | 'error'
+  const [cloudUser, setCloudUser] = useState(null);
   const [db, setDb] = useState(null);
 
   // Datos principales
@@ -404,13 +408,37 @@ function AcademiaGMCApp() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Inicialización y sincronización en tiempo real con Firestore
+  // Paso 1: Inicialización y autenticación previa obligatoria
   useEffect(() => {
-    const firestore = initFirestoreSafely();
-    if (!firestore) return;
-    setDb(firestore);
+    const services = initCloudServices();
+    if (!services) return;
+    setDb(services.db);
 
-    const stateDocRef = doc(firestore, 'gmc_academy', 'main_state');
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(services.auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(services.auth);
+        }
+      } catch {
+        setCloudStatus('error');
+      }
+    };
+    initAuth();
+
+    const unsubscribeAuth = onAuthStateChanged(services.auth, (user) => {
+      setCloudUser(user);
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
+  // Paso 2: Sincronización en tiempo real una vez autenticado
+  useEffect(() => {
+    if (!db || !cloudUser) return;
+
+    const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'gmc_academy', 'main_state');
     const unsubscribe = onSnapshot(
       stateDocRef,
       (snap) => {
@@ -436,12 +464,16 @@ function AcademiaGMCApp() {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [db, cloudUser]);
 
   const syncToCloud = async (partial) => {
-    if (!db) return;
+    if (!db || !cloudUser) return;
     try {
-      await setDoc(doc(db, 'gmc_academy', 'main_state'), partial, { merge: true });
+      await setDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'gmc_academy', 'main_state'),
+        partial,
+        { merge: true }
+      );
       setCloudStatus('cloud');
     } catch {
       setCloudStatus('error');
