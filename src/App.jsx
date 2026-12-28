@@ -1549,6 +1549,157 @@ function AcademiaGMCApp() {
             </div>
 
             <div className="overflow-x-auto">
+              <table className="w-full text-[11px] border-collapse min-w-[780px]">
+                <thead>
+                  <tr className="bg-[#0f172a] text-[#fbbf24]">
+                    <th className="p-2 text-left border border-slate-700 w-24">Hora</th>
+                    {DAYS.map((day) => (
+                      <th key={day} className="p-2 text-center border border-slate-700">
+                        {day}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {HOURS.map((hour) => (
+                    <tr key={hour} className="border-b border-slate-200">
+                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200 whitespace-nowrap">
+                        {hour}
+                      </td>
+                      {DAYS.map((day) => {
+                        const slot = schedules.find(
+                          (sc) =>
+                            sc.campus === scheduleCampusFilter &&
+                            sc.day === day &&
+                            sc.hour === hour
+                        );
+                        const slotStudentIds = slot?.studentIds || [];
+                        return (
+                          <td
+                            key={day}
+                            className="p-1.5 border border-slate-200 align-top min-w-[115px] bg-white"
+                          >
+                            <div className="space-y-1">
+                              {slotStudentIds.map((sid) => {
+                                const st = students.find((s) => s.id === sid);
+                                if (!st) return null;
+                                const typeId = slot?.studentMeta?.[sid] || 'regular';
+                                const style = getSlotAttendanceStyle(typeId);
+                                return (
+                                  <div
+                                    key={sid}
+                                    className={`px-2 py-1 rounded-lg font-bold flex items-center justify-between gap-1 ${style.badgeClass}`}
+                                    title={style.label}
+                                  >
+                                    <span className="truncate">{st.name}</span>
+                                    {canManageSchedules && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleRemoveStudentFromSlot(
+                                            scheduleCampusFilter,
+                                            day,
+                                            hour,
+                                            sid
+                                          )
+                                        }
+                                        className="hover:text-rose-700 cursor-pointer shrink-0 font-black"
+                                        aria-label={`Quitar a ${st.name}`}
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {canManageSchedules && (
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    if (e.target.value) {
+                                      handleAssignStudentToSlot(
+                                        scheduleCampusFilter,
+                                        day,
+                                        hour,
+                                        e.target.value,
+                                        scheduleAssignType
+                                      );
+                                    }
+                                  }}
+                                  className="w-full p-1 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                >
+                                  <option value="">+ Asignar</option>
+                                  {students
+                                    .filter((s) => !slotStudentIds.includes(s.id))
+                                    .map((s) => (
+                                      <option key={s.id} value={s.id}>
+                                        {s.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==========================================
+            PESTAÑA: TARIFARIO Y TASAS
+        ========================================== */}
+        {activeTab === 'rates' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-[#0f172a]">
+                Tarifario Oficial (€) y Tasas de Cambio
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+                  <span className="font-bold text-slate-600">Tasa €:</span>
+                  {canEditRates ? (
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={eurRate}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setEurRate(val);
+                        syncToCloud({ eurRate: val });
+                      }}
+                      className="w-20 p-1 rounded-lg border border-slate-300 bg-white font-black text-[#0f172a]"
+                    />
+                  ) : (
+                    <strong className="text-[#0f172a]">Bs. {eurRate}</strong>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+                  <span className="font-bold text-slate-600">Tasa $:</span>
+                  {canEditRates ? (
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={usdRate}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setUsdRate(val);
+                        syncToCloud({ usdRate: val });
+                      }}
+                      className="w-20 p-1 rounded-lg border border-slate-300 bg-white font-black text-[#0f172a]"
+                    />
+                  ) : (
+                    <strong className="text-[#0f172a]">Bs. {usdRate}</strong>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="bg-[#0f172a] text-[#fbbf24]">
