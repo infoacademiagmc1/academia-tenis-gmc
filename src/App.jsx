@@ -1373,36 +1373,8 @@ function AcademiaGMCApp() {
                         >
                           {isCoordinator ? 'Ver contacto / Horario' : 'Ver cuenta / Detalle'}
                         </button>
-                      </div>
 
-                      <div className="flex flex-wrap gap-2 text-xs sm:text-sm">
-                        <span className="px-3 py-1 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold">
-                          {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
-                          {s.secondaryPlan ? ' + 2do plan' : ''}
-                        </span>
-                        <span className="px-3 py-1 rounded-xl bg-white border border-slate-300 font-bold text-slate-800">
-                          €{getStudentTotalTuitionEur(s)} (Bs.{' '}
-                          {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
-                        </span>
-                        <span className="px-3 py-1 rounded-xl bg-sky-100 text-sky-900 font-bold">
-                          Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedStudentDetail(s);
-                            setStudentDetailTab('ficha');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 text-[#0f172a] font-extrabold text-xs sm:text-sm hover:bg-amber-200 cursor-pointer"
-                        >
-                          Ver cuenta / Detalle
-                        </button>
-
-                        {canManageStudents && (
+                        {!isCoordinator && canManageStudents && (
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
