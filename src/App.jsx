@@ -319,20 +319,9 @@ function AcademiaGMCApp() {
   const [storeOrdersView, setStoreOrdersView] = useState('all'); // 'all' | 'today'
   const [storeOrdersOnlyCampus, setStoreOrdersOnlyCampus] = useState(false);
   const [leadStatusFilter, setLeadStatusFilter] = useState('Todos');
-
-  // Modales
-  const [showAddStudentModal, setShowAddStudentModal] = useState(false);
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
-  const [studentDetailTab, setStudentDetailTab] = useState('ficha'); // 'ficha' | 'consumos' | 'mensualidad' | 'programa'
-  const [includeStoreBreakdown, setIncludeStoreBreakdown] = useState(false);
-  const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
-  const [secondPlanForm, setSecondPlanForm] = useState({
-    type: 'GYM GMC',
-    planType: 'Grupo de 6',
-    daysPerWeek: 2,
-    scheduleText: '',
-    tuitionEur: getPlanPriceEur('Grupo de 6', 2)
+  const [selectedProfitMonth, setSelectedProfitMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [accountForm, setAccountForm] = useState({ username: '', pin: '' });
@@ -1152,6 +1141,20 @@ function AcademiaGMCApp() {
             >
               <Receipt className="w-4 h-4" />
               Gastos
+            </button>
+          )}
+          {isOwnerOrAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('profits')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+                activeTab === 'profits'
+                  ? 'bg-[#0f172a] text-[#fbbf24]'
+                  : 'bg-white text-slate-700 border border-slate-200'
+              }`}
+            >
+              <DollarSign className="w-4 h-4" />
+              Ganancias
             </button>
           )}
           <button
@@ -1982,6 +1985,104 @@ function AcademiaGMCApp() {
             </div>
           </div>
         )}
+
+        {/* ==========================================
+            PESTAÑA: GANANCIAS / CIERRE DEL MES
+        ========================================== */}
+        {activeTab === 'profits' && isOwnerOrAdmin && (() => {
+          const tuitionPaidBs = totalEurPaid * eurRate;
+          const storePaidBs = totalStorePaidUsd * usdRate;
+          const totalIncomeBs = tuitionPaidBs + storePaidBs;
+          const totalExpensesBs = totalExpensesUsd * usdRate;
+          const netProfitBs = totalIncomeBs - totalExpensesBs;
+          const netProfitUsd = usdRate > 0 ? netProfitBs / usdRate : 0;
+
+          return (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-black text-base text-[#0f172a]">
+                    Ganancias / Cierre del Mes
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Desglose detallado de ingresos cobrados, gastos operativos y ganancia neta.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <label className="font-bold text-slate-600">Mes:</label>
+                  <input
+                    type="month"
+                    value={selectedProfitMonth}
+                    onChange={(e) => setSelectedProfitMonth(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-[#0f172a]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+                  <div className="text-xs font-bold text-emerald-800">
+                    1. Mensualidades Cobradas
+                  </div>
+                  <div className="text-2xl font-black text-emerald-900">
+                    €{totalEurPaid.toFixed(2)}
+                  </div>
+                  <div className="text-xs font-semibold text-emerald-700">
+                    Bs. {tuitionPaidBs.toFixed(2)}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-1">
+                  <div className="text-xs font-bold text-sky-800">
+                    2. Ventas de Tienda Cobradas
+                  </div>
+                  <div className="text-2xl font-black text-sky-900">
+                    ${totalStorePaidUsd.toFixed(2)}
+                  </div>
+                  <div className="text-xs font-semibold text-sky-700">
+                    Bs. {storePaidBs.toFixed(2)}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-1">
+                  <div className="text-xs font-bold text-rose-800">
+                    3. Gastos Operativos
+                  </div>
+                  <div className="text-2xl font-black text-rose-900">
+                    ${totalExpensesUsd.toFixed(2)}
+                  </div>
+                  <div className="text-xs font-semibold text-rose-700">
+                    Bs. {totalExpensesBs.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-[#0f172a] text-white border border-[#fbbf24]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-[#fbbf24] uppercase tracking-wide">
+                    4. Ganancia Neta del Mes ({selectedProfitMonth})
+                  </div>
+                  <div className="text-xs text-slate-300">
+                    Total Ingresos (Bs. {totalIncomeBs.toFixed(2)}) − Total Gastos (Bs.{' '}
+                    {totalExpensesBs.toFixed(2)})
+                  </div>
+                </div>
+                <div className="text-left sm:text-right">
+                  <div
+                    className={`text-2xl sm:text-3xl font-black ${
+                      netProfitBs >= 0 ? 'text-[#fbbf24]' : 'text-rose-400'
+                    }`}
+                  >
+                    Bs. {netProfitBs.toFixed(2)}
+                  </div>
+                  <div className="text-xs font-bold text-slate-300">
+                    Ref. USD: ${netProfitUsd.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ==========================================
             PESTAÑA: INTERESADOS / LISTA DE ESPERA
