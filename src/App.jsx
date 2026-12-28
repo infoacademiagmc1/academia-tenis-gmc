@@ -326,6 +326,21 @@ function AcademiaGMCApp() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [accountForm, setAccountForm] = useState({ username: '', pin: '' });
 
+  // Modales y estado de detalle de tenista
+  const [showAddStudentModal, setShowAddStudentModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  const [studentDetailTab, setStudentDetailTab] = useState('ficha');
+  const [includeStoreBreakdown, setIncludeStoreBreakdown] = useState(false);
+  const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
+  const [secondPlanForm, setSecondPlanForm] = useState({
+    type: 'GYM GMC',
+    planType: 'Grupo de 6',
+    daysPerWeek: 2,
+    scheduleText: '',
+    tuitionEur: getPlanPriceEur('Grupo de 6', 2)
+  });
+
   // Formularios
   const [newStudentForm, setNewStudentForm] = useState({
     name: '',
