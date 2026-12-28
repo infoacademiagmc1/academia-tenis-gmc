@@ -1056,19 +1056,25 @@ function AcademiaGMCApp() {
 
       <main className="max-w-7xl mx-auto px-4 pt-4 space-y-4">
         {/* KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div
+          className={`grid grid-cols-1 gap-3 ${
+            isCoordinator ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+          }`}
+        >
           <div className="bg-white rounded-2xl p-4 border border-slate-200">
             <div className="text-xs text-slate-500 font-semibold">Tenistas / Atletas</div>
             <div className="text-2xl font-black text-[#0f172a] mt-1">{students.length}</div>
           </div>
-          <div className="bg-white rounded-2xl p-4 border border-slate-200">
-            <div className="text-xs text-slate-500 font-semibold">
-              Mensualidades Proyectadas (€)
+          {!isCoordinator && (
+            <div className="bg-white rounded-2xl p-4 border border-slate-200">
+              <div className="text-xs text-slate-500 font-semibold">
+                Mensualidades Proyectadas (€)
+              </div>
+              <div className="text-2xl font-black text-[#0f172a] mt-1">
+                €{totalEurProjected.toFixed(0)}
+              </div>
             </div>
-            <div className="text-2xl font-black text-[#0f172a] mt-1">
-              €{totalEurProjected.toFixed(0)}
-            </div>
-          </div>
+          )}
           <div className="bg-white rounded-2xl p-4 border border-slate-200">
             <div className="text-xs text-slate-500 font-semibold">Bloques de Horario</div>
             <div className="text-2xl font-black text-[#0f172a] mt-1">{schedules.length}</div>
@@ -1505,166 +1511,40 @@ function AcademiaGMCApp() {
             </div>
 
             {/* Leyenda y selector de tipo de asignación */}
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-bold text-slate-600 mr-1">Leyenda:</span>
-                {SLOT_ATTENDANCE_TYPES.map((t) => (
-                  <span key={t.id} className={`px-2 py-0.5 rounded-lg font-bold ${t.badgeClass}`}>
-                    {t.label}
-                  </span>
-                ))}
-              </div>
-              {canManageSchedules && (
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-slate-600">Asignar como:</span>
-                  <select
-                    value={scheduleAssignType}
-                    onChange={(e) => setScheduleAssignType(e.target.value)}
-                    className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold text-[#0f172a]"
-                  >
-                    {SLOT_ATTENDANCE_TYPES.map((t) => (
-                      <option key={t.id} value={t.id}>
+                <span className="font-bold text-slate-600 mr-1">
+                  {canManageSchedules ? 'Selecciona el motivo para asignar:' : 'Leyenda:'}
+                </span>
+                {SLOT_ATTENDANCE_TYPES.map((t) => {
+                  const isActive = scheduleAssignType === t.id;
+                  if (!canManageSchedules) {
+                    return (
+                      <span
+                        key={t.id}
+                        className={`px-2.5 py-1 rounded-xl font-bold ${t.badgeClass}`}
+                      >
                         {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse min-w-[700px]">
-                <thead>
-                  <tr className="bg-[#0f172a] text-[#fbbf24]">
-                    <th className="p-2 text-left border border-slate-700 w-24">Hora</th>
-                    {DAYS.map((day) => (
-                      <th key={day} className="p-2 text-center border border-slate-700">
-                        {day}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {HOURS.map((hour) => (
-                    <tr key={hour} className="border-b border-slate-200">
-                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200 whitespace-nowrap">
-                        {hour}
-                      </td>
-                      {DAYS.map((day) => {
-                        const slot = schedules.find(
-                          (sc) =>
-                            sc.campus === scheduleCampusFilter &&
-                            sc.day === day &&
-                            sc.hour === hour
-                        );
-                        const slotStudents = (slot?.studentIds || [])
-                          .map((id) => students.find((s) => s.id === id))
-                          .filter(Boolean);
-                        return (
-                          <td
-                            key={`${day}-${hour}`}
-                            className="p-1.5 border border-slate-200 align-top min-w-[110px]"
-                          >
-                            <div className="space-y-1">
-                              {slotStudents.map((st) => {
-                                const typeId = slot?.studentMeta?.[st.id] || 'regular';
-                                const styleInfo = getSlotAttendanceStyle(typeId);
-                                return (
-                                  <div
-                                    key={st.id}
-                                    title={styleInfo.label}
-                                    className={`flex items-center justify-between gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${styleInfo.badgeClass}`}
-                                  >
-                                    <span className="truncate">{st.name}</span>
-                                    {canManageSchedules && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleRemoveStudentFromSlot(
-                                            scheduleCampusFilter,
-                                            day,
-                                            hour,
-                                            st.id
-                                          )
-                                        }
-                                        className="text-rose-700 hover:text-rose-900 cursor-pointer"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                              {canManageSchedules && (
-                                <select
-                                  value=""
-                                  onChange={(e) =>
-                                    handleAssignStudentToSlot(
-                                      scheduleCampusFilter,
-                                      day,
-                                      hour,
-                                      e.target.value,
-                                      scheduleAssignType
-                                    )
-                                  }
-                                  className="w-full p-1 rounded border border-slate-300 bg-white text-[10px]"
-                                >
-                                  <option value="">+ Asignar</option>
-                                  {students.map((st) => (
-                                    <option key={st.id} value={st.id}>
-                                      {st.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==========================================
-            PESTAÑA: TARIFARIO Y TASAS
-        ========================================== */}
-        {activeTab === 'rates' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <h2 className="font-extrabold text-sm text-[#0f172a]">Tarifario y Tasas de Cambio</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <label className="font-bold text-slate-700">Tasa Euro (Bs. / €)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  disabled={!canEditRates}
-                  value={eurRate}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value) || 0;
-                    setEurRate(v);
-                    syncToCloud({ eurRate: v });
-                  }}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
-                />
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <label className="font-bold text-slate-700">Tasa Dólar (Bs. / $)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  disabled={!canEditRates}
-                  value={usdRate}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value) || 0;
-                    setUsdRate(v);
-                    syncToCloud({ usdRate: v });
-                  }}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
-                />
+                      </span>
+                    );
+                  }
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setScheduleAssignType(t.id)}
+                      className={`px-3 py-1.5 rounded-xl font-extrabold transition cursor-pointer ${
+                        t.badgeClass
+                      } ${
+                        isActive
+                          ? 'ring-2 ring-[#0f172a] ring-offset-1 shadow-sm scale-[1.02]'
+                          : 'opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
