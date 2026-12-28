@@ -278,7 +278,19 @@ function initFirestoreSafely() {
   try {
     const rawConfig =
       typeof __firebase_config !== 'undefined' ? __firebase_config : null;
-    const config = rawConfig ? JSON.parse(rawConfig) : null;
+    const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+    const config = rawConfig
+      ? JSON.parse(rawConfig)
+      : env.VITE_FIREBASE_API_KEY
+      ? {
+          apiKey: env.VITE_FIREBASE_API_KEY,
+          authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+          projectId: env.VITE_FIREBASE_PROJECT_ID,
+          storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+          messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+          appId: env.VITE_FIREBASE_APP_ID
+        }
+      : null;
     if (!config || !config.apiKey) return null;
     const app = getApps().length ? getApps()[0] : initializeApp(config);
     return getFirestore(app);
