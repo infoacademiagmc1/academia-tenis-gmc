@@ -473,6 +473,11 @@ function AcademiaGMCApp() {
     });
   }, [students, searchQuery, campusFilter, paymentStatusFilter]);
 
+  const totalEurProjected = useMemo(
+    () => students.reduce((acc, s) => acc + getStudentTotalTuitionEur(s), 0),
+    [students]
+  );
+
   const totalEurPaid = useMemo(
     () =>
       students
