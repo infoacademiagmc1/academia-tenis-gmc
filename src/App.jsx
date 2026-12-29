@@ -350,6 +350,7 @@ function AcademiaGMCApp() {
   const [newTaskPriority, setNewTaskPriority] = useState('Media');
   const [leadNotifications, setLeadNotifications] = useState([]);
   const [showOpenTabsDrawer, setShowOpenTabsDrawer] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
 
   // Filtros y vistas
   const [searchQuery, setSearchQuery] = useState('');
@@ -429,6 +430,26 @@ function AcademiaGMCApp() {
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  // Detectar si el dispositivo permite instalar la app en la pantalla de inicio (PWA)
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    const { outcome } = await installPromptEvent.userChoice;
+    if (outcome === 'accepted') {
+      showToast('App instalada en tu pantalla de inicio.');
+    }
+    setInstallPromptEvent(null);
   };
 
   // Paso 1: Inicialización y autenticación previa obligatoria
@@ -1703,6 +1724,16 @@ function AcademiaGMCApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            {installPromptEvent && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Instalar App</span>
+              </button>
+            )}
             {(isCoordinator ||
               ['Administradora', 'Dueño', 'Director', 'Entrenador'].includes(
                 currentSession.role
