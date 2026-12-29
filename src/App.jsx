@@ -279,7 +279,7 @@ const INITIAL_STAFF_ATTENDANCE = [];
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'academia-de-tenis-gmc';
 
 const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyBUAddr3yeznAtjxhaxWvYodp28i_9b1oo',
+  apiKey: 'AIzaSyBUAddr3yeznAtjxhaXWvYodp28i_9b1oo',
   authDomain: 'academia-de-tenis-gmc.firebaseapp.com',
   projectId: 'academia-de-tenis-gmc',
   storageBucket: 'academia-de-tenis-gmc.firebasestorage.app',
