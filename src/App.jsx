@@ -68,6 +68,7 @@ const INITIAL_USERS = [
   { id: 'u-1', name: 'Gabriel Miranda', role: 'Dueño', username: 'gabriel.dueno', pin: '1001' },
   { id: 'u-2', name: 'Judith Cañizalez', role: 'Administradora', username: 'judith', pin: '2002' },
   { id: 'u-3', name: 'Margaret Blanco', role: 'Coordinadora', username: 'margaret', pin: '3003' },
+  { id: 'u-7', name: 'Margaret Blanco', role: 'Tienda Móvil', username: 'margaret.tienda', pin: '3030' },
   { id: 'u-4', name: 'Gabriel Miranda', role: 'Director', username: 'gabriel.director', pin: '4004' },
   { id: 'u-5', name: 'Hector Miranda', role: 'Entrenador', username: 'hector', pin: '5005' },
   { id: 'u-6', name: 'Rafael Fuenmayor', role: 'Entrenador', username: 'rafael', pin: '6006' }
@@ -344,6 +345,7 @@ function AcademiaGMCApp() {
   const [newTaskAssignee, setNewTaskAssignee] = useState('Judith Cañizalez');
   const [newTaskPriority, setNewTaskPriority] = useState('Media');
   const [leadNotifications, setLeadNotifications] = useState([]);
+  const [showOpenTabsDrawer, setShowOpenTabsDrawer] = useState(false);
 
   // Filtros y vistas
   const [searchQuery, setSearchQuery] = useState('');
@@ -526,12 +528,16 @@ function AcademiaGMCApp() {
   };
 
   // Permisos por rol
+  const isStoreMobile = currentSession && currentSession.role === 'Tienda Móvil';
   const canManageSchedules =
     currentSession && ['Coordinadora', 'Director'].includes(currentSession.role);
   const canManageInventory = currentSession && currentSession.role === 'Administradora';
-  const canRegisterStoreSale = currentSession && currentSession.role === 'Coordinadora';
-  const canToggleStorePaid = currentSession && currentSession.role === 'Coordinadora';
+  const canRegisterStoreSale =
+    currentSession && ['Coordinadora', 'Tienda Móvil'].includes(currentSession.role);
+  const canToggleStorePaid =
+    currentSession && ['Coordinadora', 'Tienda Móvil'].includes(currentSession.role);
   const isCoordinator = currentSession && currentSession.role === 'Coordinadora';
+  const isDirector = currentSession && currentSession.role === 'Director';
   const isOwnerOrAdmin =
     currentSession && ['Dueño', 'Administradora'].includes(currentSession.role);
   const canManageStudents =
@@ -608,7 +614,9 @@ function AcademiaGMCApp() {
     setLoginError('');
     setCurrentSession(u);
     setAccountForm({ username: u.username, pin: u.pin });
-    if (['Coordinadora', 'Director'].includes(u.role)) {
+    if (u.role === 'Tienda Móvil') {
+      setActiveTab('store');
+    } else if (['Coordinadora', 'Director'].includes(u.role)) {
       setActiveTab('schedules');
     } else {
       setActiveTab('students');
@@ -896,6 +904,37 @@ function AcademiaGMCApp() {
     syncToCloud({ storeOrders: nextOrders });
   };
 
+  const handleCloseStudentOpenTab = (studentId) => {
+    const nextOrders = storeOrders.map((o) =>
+      o.studentId === studentId && !o.paid ? { ...o, paid: true } : o
+    );
+    setStoreOrders(nextOrders);
+    syncToCloud({ storeOrders: nextOrders });
+    const st = students.find((s) => s.id === studentId);
+    addAudit(`Cerró y cobró cuenta abierta de tienda de ${st?.name || 'tenista'}.`);
+    showToast(`Cuenta de ${st?.name || 'tenista'} cobrada.`);
+  };
+
+  const openTabsByStudent = useMemo(() => {
+    const map = {};
+    storeOrders
+      .filter((o) => !o.paid)
+      .forEach((o) => {
+        if (!map[o.studentId]) {
+          const st = students.find((s) => s.id === o.studentId);
+          map[o.studentId] = {
+            studentId: o.studentId,
+            studentName: st?.name || 'Tenista',
+            totalUsd: 0,
+            orders: []
+          };
+        }
+        map[o.studentId].totalUsd += parseFloat(o.totalUsd) || 0;
+        map[o.studentId].orders.push(o);
+      });
+    return Object.values(map);
+  }, [storeOrders, students]);
+
   // Gastos, Interesados y Asistencia Staff
   const handleAddExpense = (e) => {
     e.preventDefault();
@@ -1130,6 +1169,396 @@ function AcademiaGMCApp() {
   }
 
   // ==========================================
+  // Vista exclusiva de teléfono: Tienda Móvil (Margaret)
+  // ==========================================
+  if (isStoreMobile) {
+    const mobileCampusProducts = products.filter(
+      (p) => (p.campus || 'Sede Parque El Retiro') === storeCampusFilter
+    );
+    const todayStr = new Date().toLocaleDateString('es-VE');
+    const todayOrders = storeOrders.filter(
+      (o) =>
+        o.date === todayStr &&
+        (o.campus || 'Sede Parque El Retiro') === storeCampusFilter
+    );
+    const selectedProduct = mobileCampusProducts.find(
+      (p) => p.id === newOrderForm.productId
+    );
+    const previewTotalUsd = selectedProduct
+      ? selectedProduct.priceUsd * (parseInt(newOrderForm.qty, 10) || 1)
+      : 0;
+
+    return (
+      <div className="min-h-screen bg-slate-100 text-slate-900 pb-10">
+        {toast && (
+          <div
+            className={`fixed bottom-4 left-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-xl text-xs font-extrabold flex items-center justify-center gap-2 ${
+              toast.type === 'error'
+                ? 'bg-rose-600 text-white'
+                : 'bg-[#0f172a] text-[#fbbf24]'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            {toast.msg}
+          </div>
+        )}
+
+        <header className="bg-[#0f172a] text-white border-b border-[#fbbf24]/30 sticky top-0 z-30">
+          <div className="max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#fbbf24] text-[#0f172a] font-black flex items-center justify-center text-xs">
+                GMC
+              </div>
+              <div>
+                <h1 className="font-black text-sm leading-tight">Tienda Móvil</h1>
+                <div className="text-[10px] text-slate-300 flex items-center gap-1.5">
+                  <span>{currentSession.name}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                    {cloudStatus === 'error' ? 'Reconectando' : 'Nube activa'}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 text-xs font-bold cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Salir
+            </button>
+          </div>
+        </header>
+
+        <main className="max-w-md mx-auto px-3 pt-4 space-y-4">
+          {/* Selector grande de sede */}
+          <div className="grid grid-cols-2 gap-2">
+            {CAMPUSES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  setStoreCampusFilter(c);
+                  setNewOrderForm((prev) => ({ ...prev, productId: '' }));
+                }}
+                className={`py-3 px-2 rounded-2xl text-xs font-black text-center border cursor-pointer transition ${
+                  storeCampusFilter === c
+                    ? 'bg-[#0f172a] text-[#fbbf24] border-[#0f172a] shadow'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                {c.replace('Sede ', '')}
+              </button>
+            ))}
+          </div>
+
+          {/* Formulario rápido táctil */}
+          <form
+            onSubmit={handleCreateStoreOrder}
+            className="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-4"
+          >
+            <div className="space-y-1.5">
+              <label className="text-xs font-black text-[#0f172a] block">
+                1. Selecciona el Tenista / Atleta
+              </label>
+              <select
+                value={newOrderForm.studentId}
+                onChange={(e) =>
+                  setNewOrderForm({ ...newOrderForm, studentId: e.target.value })
+                }
+                className="w-full p-3.5 rounded-2xl border border-slate-300 bg-slate-50 text-sm font-bold text-[#0f172a]"
+              >
+                <option value="">Toca para elegir...</option>
+                {students.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-black text-[#0f172a] block">
+                2. Toca el Producto
+              </label>
+              {mobileCampusProducts.length === 0 ? (
+                <div className="text-center py-4 text-xs text-slate-500 bg-slate-50 rounded-2xl">
+                  No hay productos en {storeCampusFilter}.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {mobileCampusProducts.map((p) => {
+                    const isSelected = newOrderForm.productId === p.id;
+                    const outOfStock = p.stock <= 0;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() =>
+                          setNewOrderForm({ ...newOrderForm, productId: p.id })
+                        }
+                        className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                          outOfStock
+                            ? 'bg-slate-100 border-slate-200 opacity-50 cursor-not-allowed'
+                            : isSelected
+                            ? 'bg-[#0f172a] text-white border-[#0f172a] shadow-md ring-2 ring-[#fbbf24]'
+                            : 'bg-slate-50 border-slate-200 hover:border-[#fbbf24]'
+                        }`}
+                      >
+                        <div
+                          className={`font-black text-xs leading-snug ${
+                            isSelected ? 'text-[#fbbf24]' : 'text-[#0f172a]'
+                          }`}
+                        >
+                          {p.name}
+                        </div>
+                        <div
+                          className={`text-sm font-black mt-1 ${
+                            isSelected ? 'text-white' : 'text-slate-800'
+                          }`}
+                        >
+                          ${p.priceUsd.toFixed(2)}
+                        </div>
+                        <div
+                          className={`text-[10px] font-semibold ${
+                            isSelected ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          Bs. {(p.priceUsd * usdRate).toFixed(2)} • Disp: {p.stock}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Cantidad + Estado de pago */}
+            <div className="grid grid-cols-2 gap-3 items-center">
+              <div className="space-y-1">
+                <span className="text-xs font-black text-[#0f172a] block">
+                  3. Cantidad
+                </span>
+                <div className="flex items-center justify-between bg-slate-100 rounded-2xl p-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewOrderForm({
+                        ...newOrderForm,
+                        qty: Math.max(1, (parseInt(newOrderForm.qty, 10) || 1) - 1)
+                      })
+                    }
+                    className="w-10 h-10 rounded-xl bg-white shadow font-black text-lg cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="font-black text-base text-[#0f172a]">
+                    {newOrderForm.qty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewOrderForm({
+                        ...newOrderForm,
+                        qty: (parseInt(newOrderForm.qty, 10) || 1) + 1
+                      })
+                    }
+                    className="w-10 h-10 rounded-xl bg-[#0f172a] text-[#fbbf24] shadow font-black text-lg cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs font-black text-[#0f172a] block">
+                  4. Estado
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewOrderForm({ ...newOrderForm, paid: true })
+                    }
+                    className={`py-2.5 rounded-xl text-xs font-extrabold cursor-pointer border ${
+                      newOrderForm.paid
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    Pagado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewOrderForm({ ...newOrderForm, paid: false })
+                    }
+                    className={`py-2.5 rounded-xl text-xs font-extrabold cursor-pointer border ${
+                      !newOrderForm.paid
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    Pendiente
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-4 rounded-2xl bg-[#fbbf24] hover:bg-amber-300 text-[#0f172a] font-black text-sm shadow-lg cursor-pointer"
+            >
+              REGISTRAR VENTA
+              {previewTotalUsd > 0
+                ? ` • $${previewTotalUsd.toFixed(2)} (Bs. ${(previewTotalUsd * usdRate).toFixed(2)})`
+                : ''}
+            </button>
+          </form>
+
+          {/* Ventas de hoy */}
+          <div className="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-black text-sm text-[#0f172a]">
+                Ventas de Hoy ({storeCampusFilter.replace('Sede ', '')})
+              </h2>
+              <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                {todayOrders.length}
+              </span>
+            </div>
+
+            {todayOrders.length === 0 ? (
+              <div className="text-center py-5 text-xs text-slate-500">
+                Aún no hay ventas hoy en esta sede.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {todayOrders.map((o) => {
+                  const st = students.find((s) => s.id === o.studentId);
+                  return (
+                    <div
+                      key={o.id}
+                      className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-xs text-[#0f172a] truncate">
+                          {st?.name || 'Tenista'}
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate">
+                          {o.qty}x {o.productName} • $
+                          {(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStoreOrderPaid(o.id)}
+                        className={`px-3 py-2 rounded-xl text-[11px] font-extrabold shrink-0 cursor-pointer ${
+                          o.paid
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : 'bg-rose-100 text-rose-800 border border-rose-200'
+                        }`}
+                      >
+                        {o.paid ? 'Pagado' : 'Pendiente'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* Botón flotante y panel de Cuentas Abiertas (Tienda Móvil) */}
+        <button
+          type="button"
+          onClick={() => setShowOpenTabsDrawer(true)}
+          className="fixed bottom-5 right-4 z-40 inline-flex items-center gap-2 px-4 py-3.5 rounded-full bg-[#0f172a] text-[#fbbf24] border-2 border-[#fbbf24] shadow-2xl font-black text-xs cursor-pointer"
+        >
+          <Receipt className="w-4 h-4" />
+          <span>Cuentas abiertas</span>
+          <span className="px-2 py-0.5 rounded-full bg-[#fbbf24] text-[#0f172a] text-[10px] font-black">
+            {openTabsByStudent.length}
+          </span>
+        </button>
+
+        {showOpenTabsDrawer && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 max-h-[82vh] overflow-y-auto space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-black text-base text-[#0f172a]">
+                    Cuentas Abiertas (Tipo Restaurante)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Si el alumno paga al salir, toca Cobrar. Si no, ya queda en su deuda.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowOpenTabsDrawer(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {openTabsByStudent.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-500">
+                  No hay cuentas abiertas pendientes en este momento.
+                </div>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {openTabsByStudent.map((tab) => (
+                    <div
+                      key={tab.studentId}
+                      className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-black text-sm text-[#0f172a]">
+                            {tab.studentName}
+                          </div>
+                          <div className="text-[11px] font-bold text-slate-600">
+                            Total: ${tab.totalUsd.toFixed(2)} • Bs.{' '}
+                            {(tab.totalUsd * usdRate).toFixed(2)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCloseStudentOpenTab(tab.studentId)}
+                          className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shrink-0"
+                        >
+                          Cobrar / Pagado
+                        </button>
+                      </div>
+                      <div className="space-y-1 pt-1 border-t border-slate-200">
+                        {tab.orders.map((o) => (
+                          <div
+                            key={o.id}
+                            className="flex items-center justify-between text-[11px] text-slate-600"
+                          >
+                            <span>
+                              • {o.qty}x {o.productName}
+                            </span>
+                            <span className="font-semibold">
+                              ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ==========================================
   // Interfaz Principal
   // ==========================================
   return (
@@ -1164,12 +1593,12 @@ function AcademiaGMCApp() {
                 </span>
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                    cloudStatus === 'cloud'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-700 text-slate-300'
+                    cloudStatus === 'error'
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'bg-emerald-500/20 text-emerald-300'
                   }`}
                 >
-                  {cloudStatus === 'cloud' ? 'Nube activa' : 'Modo local'}
+                  {cloudStatus === 'error' ? 'Reconectando nube' : 'Nube activa'}
                 </span>
               </div>
             </div>
@@ -1268,14 +1697,14 @@ function AcademiaGMCApp() {
         {/* KPIs */}
         <div
           className={`grid grid-cols-1 gap-3 ${
-            isCoordinator ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+            isCoordinator || isDirector ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
           }`}
         >
           <div className="bg-white rounded-2xl p-4 border border-slate-200">
             <div className="text-xs text-slate-500 font-semibold">Tenistas / Atletas</div>
             <div className="text-2xl font-black text-[#0f172a] mt-1">{students.length}</div>
           </div>
-          {!isCoordinator && (
+          {!isCoordinator && !isDirector && (
             <div className="bg-white rounded-2xl p-4 border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold">
                 Mensualidades Proyectadas (€)
@@ -1354,7 +1783,7 @@ function AcademiaGMCApp() {
             <Calendar className="w-4 h-4" />
             Horarios y Grupos
           </button>
-          {!isCoordinator && (
+          {!isCoordinator && !isDirector && (
             <button
               type="button"
               onClick={() => setActiveTab('rates')}
@@ -1368,30 +1797,18 @@ function AcademiaGMCApp() {
               Tarifario y Tasas
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setActiveTab('store')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
-              activeTab === 'store'
-                ? 'bg-[#0f172a] text-[#fbbf24]'
-                : 'bg-white text-slate-700 border border-slate-200'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            Tienda / Inventario
-          </button>
-          {isOwnerOrAdmin && (
+          {!isDirector && (
             <button
               type="button"
-              onClick={() => setActiveTab('expenses')}
+              onClick={() => setActiveTab('store')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
-                activeTab === 'expenses'
+                activeTab === 'store'
                   ? 'bg-[#0f172a] text-[#fbbf24]'
                   : 'bg-white text-slate-700 border border-slate-200'
               }`}
             >
-              <Receipt className="w-4 h-4" />
-              Gastos
+              <ShoppingBag className="w-4 h-4" />
+              Tienda / Inventario
             </button>
           )}
           {isOwnerOrAdmin && (
@@ -1420,7 +1837,7 @@ function AcademiaGMCApp() {
             <UserPlus className="w-4 h-4" />
             Interesados
           </button>
-          {!isCoordinator && (
+          {!isCoordinator && !isDirector && (
             <button
               type="button"
               onClick={() => setActiveTab('staff')}
@@ -1490,7 +1907,7 @@ function AcademiaGMCApp() {
                   ))}
                 </select>
               </div>
-              {canManageStudents && !isCoordinator && (
+              {canManageStudents && !isCoordinator && !isDirector && (
                 <button
                   type="button"
                   onClick={() => setShowAddStudentModal(true)}
@@ -1504,7 +1921,7 @@ function AcademiaGMCApp() {
 
             {/* Filtro rápido por estado de pago */}
             <div className="flex flex-wrap items-center gap-2">
-              {!isCoordinator &&
+              {!isCoordinator && !isDirector &&
                 ['Todos', 'Pendientes', 'Pagados'].map((status) => (
                   <button
                     key={status}
@@ -1528,6 +1945,72 @@ function AcademiaGMCApp() {
             {filteredStudents.length === 0 ? (
               <div className="text-center py-10 text-sm text-slate-500">
                 No se encontraron tenistas o atletas.
+              </div>
+            ) : isDirector ? (
+              /* Vista exclusiva para Director: nombre, contacto, WhatsApp, plan y horarios */
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredStudents.map((s) => {
+                  const studentSlots = schedules.filter((sc) =>
+                    sc.studentIds?.includes(s.id)
+                  );
+                  const digits = (s.phone || '').replace(/\D/g, '');
+                  const waUrl = digits
+                    ? `https://wa.me/${digits}`
+                    : 'https://wa.me/';
+                  return (
+                    <div
+                      key={s.id}
+                      className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#fbbf24] transition space-y-3 flex flex-col justify-between"
+                    >
+                      <div className="space-y-2">
+                        <div className="font-black text-base text-[#0f172a]">
+                          {s.name}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-600">
+                          {s.phone || 'Sin número registrado'}
+                        </div>
+                        <div>
+                          <span className="inline-block px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] text-[11px] font-bold">
+                            {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
+                            {s.secondaryPlan
+                              ? ` + ${s.secondaryPlan.type} (${s.secondaryPlan.planType})`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="space-y-1 pt-1">
+                          <div className="text-[11px] font-bold text-slate-500">
+                            Días y horas de asistencia:
+                          </div>
+                          {studentSlots.length === 0 ? (
+                            <div className="text-[11px] text-slate-400">
+                              Sin horario asignado
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {studentSlots.map((sl) => (
+                                <span
+                                  key={sl.id}
+                                  className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
+                                >
+                                  {sl.day} {sl.hour} ({sl.campus})
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs text-center transition"
+                      >
+                        WhatsApp directo
+                      </a>
+                    </div>
+                  );
+                })}
               </div>
             ) : isCoordinator ? (
               /* Vista compacta y moderna exclusiva para Coordinadora (Margaret) */
@@ -1867,7 +2350,7 @@ function AcademiaGMCApp() {
         {/* ==========================================
             PESTAÑA: TARIFARIO Y TASAS
         ========================================== */}
-        {activeTab === 'rates' && (
+        {activeTab === 'rates' && !isDirector && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-extrabold text-sm text-[#0f172a]">
@@ -1950,7 +2433,7 @@ function AcademiaGMCApp() {
         {/* ==========================================
             PESTAÑA: TIENDA / INVENTARIO
         ========================================== */}
-        {activeTab === 'store' && (() => {
+        {activeTab === 'store' && !isDirector && (() => {
           const campusProducts = products.filter(
             (p) => (p.campus || 'Sede Parque El Retiro') === storeCampusFilter
           );
@@ -2476,7 +2959,9 @@ function AcademiaGMCApp() {
                     Interesados / Lista de Seguimiento y Espera
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Registra evaluaciones, cupos en espera y próximo seguimiento sin perder contactos.
+                    {isDirector
+                      ? 'Vista de lectura con la información registrada por Margaret y Judith.'
+                      : 'Registra evaluaciones, cupos en espera y próximo seguimiento sin perder contactos.'}
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">
@@ -2484,92 +2969,94 @@ function AcademiaGMCApp() {
                 </span>
               </div>
 
-              <form onSubmit={handleAddLead} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Nombre completo"
-                    value={newLeadForm.name}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Teléfono"
-                    value={newLeadForm.phone}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                  <select
-                    value={newLeadForm.campus}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  >
-                    {CAMPUSES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={newLeadForm.status}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, status: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                  >
-                    {LEAD_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {!isDirector && (
+                <form onSubmit={handleAddLead} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nombre completo"
+                      value={newLeadForm.name}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Teléfono"
+                      value={newLeadForm.phone}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <select
+                      value={newLeadForm.campus}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    >
+                      {CAMPUSES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newLeadForm.status}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, status: e.target.value })}
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                    >
+                      {LEAD_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nivel / Edad / Disciplina"
+                      value={newLeadForm.interest}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Días y horarios que busca"
+                      value={newLeadForm.preferredSchedule}
+                      onChange={(e) =>
+                        setNewLeadForm({ ...newLeadForm, preferredSchedule: e.target.value })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <input
+                      type="date"
+                      title="Fecha de próximo seguimiento"
+                      value={newLeadForm.nextFollowUpDate}
+                      onChange={(e) =>
+                        setNewLeadForm({ ...newLeadForm, nextFollowUpDate: e.target.value })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                    >
+                      + Agregar Interesado
+                    </button>
+                  </div>
+
                   <input
                     type="text"
-                    placeholder="Nivel / Edad / Disciplina"
-                    value={newLeadForm.interest}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    placeholder="Notas rápidas de seguimiento (ej: evaluación del entrenador, disponibilidad deseada...)"
+                    value={newLeadForm.notes}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, notes: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
                   />
-                  <input
-                    type="text"
-                    placeholder="Días y horarios que busca"
-                    value={newLeadForm.preferredSchedule}
-                    onChange={(e) =>
-                      setNewLeadForm({ ...newLeadForm, preferredSchedule: e.target.value })
-                    }
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                  <input
-                    type="date"
-                    title="Fecha de próximo seguimiento"
-                    value={newLeadForm.nextFollowUpDate}
-                    onChange={(e) =>
-                      setNewLeadForm({ ...newLeadForm, nextFollowUpDate: e.target.value })
-                    }
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                  >
-                    + Agregar Interesado
-                  </button>
-                </div>
+                </form>
+              )}
 
-                <input
-                  type="text"
-                  placeholder="Notas rápidas de seguimiento (ej: evaluación del entrenador, disponibilidad deseada...)"
-                  value={newLeadForm.notes}
-                  onChange={(e) => setNewLeadForm({ ...newLeadForm, notes: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
-                />
-              </form>
-
-              {/* Filtros rápidos por estado */}
               {!isCoordinator && (
                 <>
+                  {/* Filtros rápidos por estado */}
                   <div className="flex flex-wrap gap-1.5 text-xs">
                     {['Todos', ...LEAD_STATUSES].map((st) => (
                       <button
@@ -2630,36 +3117,51 @@ function AcademiaGMCApp() {
                                 >
                                   {displayStatus}
                                 </span>
-                                <select
-                                  value={displayStatus}
-                                  onChange={(e) => handleUpdateLeadStatus(l.id, e.target.value)}
-                                  className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold"
-                                >
-                                  {LEAD_STATUSES.map((st) => (
-                                    <option key={st} value={st}>
-                                      {st}
-                                    </option>
-                                  ))}
-                                </select>
-                                {canManageStudents && displayStatus !== 'Inscrito / Convertido' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConvertLeadToStudent(l)}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
-                                  >
-                                    Pasar a Tenistas
-                                  </button>
+                                {!isDirector && (
+                                  <>
+                                    <select
+                                      value={displayStatus}
+                                      onChange={(e) =>
+                                        handleUpdateLeadStatus(l.id, e.target.value)
+                                      }
+                                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold"
+                                    >
+                                      {LEAD_STATUSES.map((st) => (
+                                        <option key={st} value={st}>
+                                          {st}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {canManageStudents &&
+                                      displayStatus !== 'Inscrito / Convertido' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleConvertLeadToStudent(l)}
+                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                                        >
+                                          Pasar a Tenistas
+                                        </button>
+                                      )}
+                                  </>
                                 )}
                               </div>
                             </div>
 
-                            <input
-                              type="text"
-                              value={l.notes || ''}
-                              onChange={(e) => handleUpdateLeadNotes(l.id, e.target.value)}
-                              placeholder="Notas rápidas de seguimiento..."
-                              className="w-full p-2 rounded-xl border border-slate-200 bg-white text-[11px]"
-                            />
+                            {isDirector ? (
+                              l.notes && (
+                                <div className="p-2 rounded-xl border border-slate-200 bg-white text-[11px] text-slate-600">
+                                  {l.notes}
+                                </div>
+                              )
+                            ) : (
+                              <input
+                                type="text"
+                                value={l.notes || ''}
+                                onChange={(e) => handleUpdateLeadNotes(l.id, e.target.value)}
+                                placeholder="Notas rápidas de seguimiento..."
+                                className="w-full p-2 rounded-xl border border-slate-200 bg-white text-[11px]"
+                              />
+                            )}
                           </div>
                         );
                       })
@@ -2679,7 +3181,7 @@ function AcademiaGMCApp() {
         {/* ==========================================
             PESTAÑA: ASISTENCIA STAFF
         ========================================== */}
-        {activeTab === 'staff' && (
+        {activeTab === 'staff' && !isDirector && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
             <h2 className="font-extrabold text-sm text-[#0f172a]">Asistencia del Staff</h2>
             <form onSubmit={handleAddStaffAttendance} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
@@ -3816,6 +4318,96 @@ function AcademiaGMCApp() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Botón flotante y panel de Cuentas Abiertas (Perfil Coordinadora / Margaret) */}
+      {isCoordinator && (
+        <>
+          <button
+            type="button"
+            onClick={() => setShowOpenTabsDrawer(true)}
+            className="fixed bottom-5 right-4 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#0f172a] text-[#fbbf24] border-2 border-[#fbbf24] shadow-2xl font-black text-xs cursor-pointer"
+          >
+            <Receipt className="w-4 h-4" />
+            <span>Cuentas abiertas</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#fbbf24] text-[#0f172a] text-[10px] font-black">
+              {openTabsByStudent.length}
+            </span>
+          </button>
+
+          {showOpenTabsDrawer && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 max-h-[82vh] overflow-y-auto space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-black text-base text-[#0f172a]">
+                      Cuentas Abiertas (Tipo Restaurante)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Si el alumno paga al salir, toca Cobrar. Si no, ya queda en su deuda.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOpenTabsDrawer(false)}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {openTabsByStudent.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-slate-500">
+                    No hay cuentas abiertas pendientes en este momento.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    {openTabsByStudent.map((tab) => (
+                      <div
+                        key={tab.studentId}
+                        className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-black text-sm text-[#0f172a]">
+                              {tab.studentName}
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-600">
+                              Total: ${tab.totalUsd.toFixed(2)} • Bs.{' '}
+                              {(tab.totalUsd * usdRate).toFixed(2)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCloseStudentOpenTab(tab.studentId)}
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shrink-0"
+                          >
+                            Cobrar / Pagado
+                          </button>
+                        </div>
+                        <div className="space-y-1 pt-1 border-t border-slate-200">
+                          {tab.orders.map((o) => (
+                            <div
+                              key={o.id}
+                              className="flex items-center justify-between text-[11px] text-slate-600"
+                            >
+                              <span>
+                                • {o.qty}x {o.productName}
+                              </span>
+                              <span className="font-semibold">
+                                ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
