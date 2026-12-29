@@ -284,13 +284,24 @@ function initCloudServices() {
       typeof __firebase_config !== 'undefined' ? __firebase_config : null;
     let env = {};
     try {
-      if (typeof process !== 'undefined' && process.env) {
-        env = process.env;
-      } else if (typeof window !== 'undefined' && window.__ENV__) {
+      if (typeof window !== 'undefined' && window.__ENV__) {
         env = window.__ENV__;
+      } else if (typeof process !== 'undefined' && process.env) {
+        env = process.env;
       }
     } catch {
       env = {};
+    }
+    // Soporte adicional seguro para entornos Vite (Vercel / Netlify / local)
+    try {
+      const viteEnv = new Function(
+        'return typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : null;'
+      )();
+      if (viteEnv && viteEnv.VITE_FIREBASE_API_KEY) {
+        env = { ...env, ...viteEnv };
+      }
+    } catch {
+      // Si el entorno no soporta import.meta, se ignora sin romper la app
     }
     const config = rawConfig
       ? typeof rawConfig === 'string'
@@ -1214,7 +1225,11 @@ function AcademiaGMCApp() {
                 <div className="text-[10px] text-slate-300 flex items-center gap-1.5">
                   <span>{currentSession.name}</span>
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-                    {cloudStatus === 'error' ? 'Reconectando' : 'Nube activa'}
+                    {cloudStatus === 'cloud'
+                      ? 'Nube activa'
+                      : cloudStatus === 'error'
+                      ? 'Reconectando'
+                      : 'Sin sync nube'}
                   </span>
                 </div>
               </div>
@@ -1593,12 +1608,16 @@ function AcademiaGMCApp() {
                 </span>
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                    cloudStatus === 'error'
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'bg-emerald-500/20 text-emerald-300'
+                    cloudStatus === 'cloud'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-300'
                   }`}
                 >
-                  {cloudStatus === 'error' ? 'Reconectando nube' : 'Nube activa'}
+                  {cloudStatus === 'cloud'
+                    ? 'Nube activa'
+                    : cloudStatus === 'error'
+                    ? 'Reconectando nube'
+                    : 'Sin sync nube'}
                 </span>
               </div>
             </div>
