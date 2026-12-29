@@ -100,9 +100,9 @@ const TRAINING_PLAN_RATES_EUR = {
   Individual: { 1: 55, 2: 100, 3: 145, 4: 190, 5: 230 }
 };
 
-const getPlanPriceEur = (planType, daysPerWeek) => {
+const getPlanPriceEur = (planType, daysPerWeek, ratesMap = TRAINING_PLAN_RATES_EUR) => {
   const days = Math.min(5, Math.max(1, parseInt(daysPerWeek, 10) || 1));
-  const table = TRAINING_PLAN_RATES_EUR[planType] || TRAINING_PLAN_RATES_EUR['Grupo de 4'];
+  const table = ratesMap?.[planType] || Object.values(ratesMap || {})[0] || TRAINING_PLAN_RATES_EUR['Grupo de 4'];
   return table[days] ?? 60;
 };
 
@@ -325,6 +325,18 @@ function AcademiaGMCApp() {
   const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
   const [eurRate, setEurRate] = useState(65.5);
   const [usdRate, setUsdRate] = useState(58.2);
+  const [planRates, setPlanRates] = useState(TRAINING_PLAN_RATES_EUR);
+  const [showNewPlanForm, setShowNewPlanForm] = useState(false);
+  const [newPlanForm, setNewPlanForm] = useState({
+    name: '',
+    1: 30,
+    2: 50,
+    3: 70,
+    4: 90,
+    5: 110
+  });
+  const [editingPlanName, setEditingPlanName] = useState(null);
+  const [editingPlanDraft, setEditingPlanDraft] = useState({ name: '', 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
   const [storeOrders, setStoreOrders] = useState(INITIAL_STORE_ORDERS);
   const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
@@ -368,7 +380,7 @@ function AcademiaGMCApp() {
     planType: 'Grupo de 6',
     daysPerWeek: 2,
     scheduleText: '',
-    tuitionEur: getPlanPriceEur('Grupo de 6', 2)
+    tuitionEur: getPlanPriceEur('Grupo de 6', 2, TRAINING_PLAN_RATES_EUR)
   });
 
   // Formularios
@@ -468,6 +480,9 @@ function AcademiaGMCApp() {
             if (Array.isArray(data.schedules)) setSchedules(data.schedules);
             if (typeof data.eurRate === 'number') setEurRate(data.eurRate);
             if (typeof data.usdRate === 'number') setUsdRate(data.usdRate);
+            if (data.planRates && typeof data.planRates === 'object' && Object.keys(data.planRates).length > 0) {
+              setPlanRates(data.planRates);
+            }
             if (Array.isArray(data.products)) setProducts(data.products);
             if (Array.isArray(data.storeOrders)) setStoreOrders(data.storeOrders);
             if (Array.isArray(data.expenses)) setExpenses(data.expenses);
@@ -536,6 +551,89 @@ function AcademiaGMCApp() {
     currentSession &&
     ['Dueño', 'Administradora', 'Director'].includes(currentSession.role);
   const canEditRates = isOwnerOrAdmin;
+
+  // Gestión de Programas / Tarifario (solo Judith / Administradora y Dueño)
+  const handleStartEditPlan = (planName) => {
+    const table = planRates[planName] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    setEditingPlanName(planName);
+    setEditingPlanDraft({
+      name: planName,
+      1: table[1] ?? 0,
+      2: table[2] ?? 0,
+      3: table[3] ?? 0,
+      4: table[4] ?? 0,
+      5: table[5] ?? 0
+    });
+  };
+
+  const handleSaveEditPlan = () => {
+    const newName = editingPlanDraft.name.trim();
+    if (!newName) {
+      showToast('El nombre del programa no puede estar vacío.', 'error');
+      return;
+    }
+    const nextRates = {};
+    Object.entries(planRates).forEach(([k, v]) => {
+      if (k === editingPlanName) {
+        nextRates[newName] = {
+          1: parseFloat(editingPlanDraft[1]) || 0,
+          2: parseFloat(editingPlanDraft[2]) || 0,
+          3: parseFloat(editingPlanDraft[3]) || 0,
+          4: parseFloat(editingPlanDraft[4]) || 0,
+          5: parseFloat(editingPlanDraft[5]) || 0
+        };
+      } else {
+        nextRates[k] = v;
+      }
+    });
+    setPlanRates(nextRates);
+    syncToCloud({ planRates: nextRates });
+    addAudit(`Editó el programa de entrenamiento "${editingPlanName}" → "${newName}".`);
+    setEditingPlanName(null);
+    showToast('Programa actualizado.');
+  };
+
+  const handleCreatePlan = (e) => {
+    e.preventDefault();
+    const name = newPlanForm.name.trim();
+    if (!name) {
+      showToast('Escribe el nombre del programa (ej: Grupo de 3).', 'error');
+      return;
+    }
+    if (planRates[name]) {
+      showToast('Ya existe un programa con ese nombre.', 'error');
+      return;
+    }
+    const nextRates = {
+      ...planRates,
+      [name]: {
+        1: parseFloat(newPlanForm[1]) || 0,
+        2: parseFloat(newPlanForm[2]) || 0,
+        3: parseFloat(newPlanForm[3]) || 0,
+        4: parseFloat(newPlanForm[4]) || 0,
+        5: parseFloat(newPlanForm[5]) || 0
+      }
+    };
+    setPlanRates(nextRates);
+    syncToCloud({ planRates: nextRates });
+    addAudit(`Creó el programa de entrenamiento "${name}".`);
+    setNewPlanForm({ name: '', 1: 30, 2: 50, 3: 70, 4: 90, 5: 110 });
+    setShowNewPlanForm(false);
+    showToast('Nuevo programa agregado.');
+  };
+
+  const handleDeletePlan = (planName) => {
+    if (Object.keys(planRates).length <= 1) {
+      showToast('Debe quedar al menos un programa activo.', 'error');
+      return;
+    }
+    const nextRates = { ...planRates };
+    delete nextRates[planName];
+    setPlanRates(nextRates);
+    syncToCloud({ planRates: nextRates });
+    addAudit(`Eliminó el programa de entrenamiento "${planName}".`);
+    showToast('Programa eliminado.');
+  };
 
   // Cálculos memorizados
   const filteredStudents = useMemo(() => {
@@ -715,7 +813,7 @@ function AcademiaGMCApp() {
       level: 'Principiante',
       planType: 'Grupo de 4',
       daysPerWeek: 2,
-      tuitionEur: 50,
+      tuitionEur: getPlanPriceEur('Grupo de 4', 2, planRates),
       dependencyType: 'Independiente',
       tutorName: '',
       tutorPhone: '',
@@ -1031,7 +1129,7 @@ function AcademiaGMCApp() {
         level: lead.interest || 'Principiante',
         planType: 'Grupo de 4',
         daysPerWeek: 2,
-        tuitionEur: getPlanPriceEur('Grupo de 4', 2),
+        tuitionEur: getPlanPriceEur('Grupo de 4', 2, planRates),
         tuitionPaid: false,
         dependencyType: 'Independiente',
         tutorName: '',
@@ -2393,37 +2491,167 @@ function AcademiaGMCApp() {
                     <strong className="text-[#0f172a]">Bs. {usdRate}</strong>
                   )}
                 </div>
+                {canEditRates && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPlanForm((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Nuevo Programa
+                  </button>
+                )}
               </div>
             </div>
+
+            {canEditRates && showNewPlanForm && (
+              <form
+                onSubmit={handleCreatePlan}
+                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs"
+              >
+                <div className="font-bold text-[#0f172a]">Agregar nuevo programa de entrenamiento</div>
+                <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nombre / Grupo (ej: Grupo de 3)"
+                    value={newPlanForm.name}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, name: e.target.value })}
+                    className="sm:col-span-2 p-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                  />
+                  {[1, 2, 3, 4, 5].map((d) => (
+                    <div key={d} className="flex flex-col gap-0.5">
+                      <label className="text-[10px] font-bold text-slate-500">{d} {d === 1 ? 'día' : 'días'} (€)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={newPlanForm[d]}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, [d]: e.target.value })}
+                        className="p-2 rounded-xl border border-slate-300 bg-white font-bold"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPlanForm(false)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                  >
+                    Guardar Programa
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="bg-[#0f172a] text-[#fbbf24]">
-                    <th className="p-2 text-left border border-slate-700">Plan</th>
+                    <th className="p-2 text-left border border-slate-700">Plan / Grupo</th>
                     {[1, 2, 3, 4, 5].map((d) => (
                       <th key={d} className="p-2 text-center border border-slate-700">
                         {d} {d === 1 ? 'día' : 'días'}
                       </th>
                     ))}
+                    {canEditRates && (
+                      <th className="p-2 text-center border border-slate-700 w-28">Acciones</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
-                  {Object.entries(TRAINING_PLAN_RATES_EUR).map(([planName, table]) => (
-                    <tr key={planName} className="border-b border-slate-200">
-                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200">
-                        {planName}
-                      </td>
-                      {[1, 2, 3, 4, 5].map((d) => (
-                        <td key={d} className="p-2 text-center border border-slate-200">
-                          <div className="font-black text-[#0f172a]">€{table[d]}</div>
-                          <div className="text-[10px] text-slate-500">
-                            Bs. {(table[d] * eurRate).toFixed(2)}
-                          </div>
+                  {Object.entries(planRates).map(([planName, table]) => {
+                    const isEditing = editingPlanName === planName;
+                    return (
+                      <tr key={planName} className="border-b border-slate-200">
+                        <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editingPlanDraft.name}
+                              onChange={(e) =>
+                                setEditingPlanDraft({ ...editingPlanDraft, name: e.target.value })
+                              }
+                              className="w-full p-1.5 rounded-lg border border-slate-300 bg-white font-bold text-[#0f172a]"
+                            />
+                          ) : (
+                            planName
+                          )}
                         </td>
-                      ))}
-                    </tr>
-                  ))}
+                        {[1, 2, 3, 4, 5].map((d) => (
+                          <td key={d} className="p-2 text-center border border-slate-200">
+                            {isEditing ? (
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={editingPlanDraft[d]}
+                                onChange={(e) =>
+                                  setEditingPlanDraft({
+                                    ...editingPlanDraft,
+                                    [d]: e.target.value
+                                  })
+                                }
+                                className="w-16 p-1 rounded-lg border border-slate-300 bg-white font-black text-center text-[#0f172a]"
+                              />
+                            ) : (
+                              <>
+                                <div className="font-black text-[#0f172a]">€{table[d]}</div>
+                                <div className="text-[10px] text-slate-500">
+                                  Bs. {(table[d] * eurRate).toFixed(2)}
+                                </div>
+                              </>
+                            )}
+                          </td>
+                        ))}
+                        {canEditRates && (
+                          <td className="p-2 text-center border border-slate-200">
+                            {isEditing ? (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={handleSaveEditPlan}
+                                  className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] cursor-pointer"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPlanName(null)}
+                                  className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditPlan(planName)}
+                                  className="p-1.5 rounded-lg bg-amber-100 text-[#0f172a] hover:bg-amber-200 cursor-pointer"
+                                  title="Editar programa"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePlan(planName)}
+                                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                                  title="Eliminar programa"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -3343,12 +3571,12 @@ function AcademiaGMCApp() {
                     setNewStudentForm({
                       ...newStudentForm,
                       planType: nextPlan,
-                      tuitionEur: getPlanPriceEur(nextPlan, newStudentForm.daysPerWeek)
+                      tuitionEur: getPlanPriceEur(nextPlan, newStudentForm.daysPerWeek, planRates)
                     });
                   }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                 >
-                  {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                  {Object.keys(planRates).map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
@@ -3361,7 +3589,7 @@ function AcademiaGMCApp() {
                     setNewStudentForm({
                       ...newStudentForm,
                       daysPerWeek: nextDays,
-                      tuitionEur: getPlanPriceEur(newStudentForm.planType, nextDays)
+                      tuitionEur: getPlanPriceEur(newStudentForm.planType, nextDays, planRates)
                     });
                   }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
@@ -3521,12 +3749,12 @@ function AcademiaGMCApp() {
                     setEditingStudent({
                       ...editingStudent,
                       planType: nextPlan,
-                      tuitionEur: getPlanPriceEur(nextPlan, days)
+                      tuitionEur: getPlanPriceEur(nextPlan, days, planRates)
                     });
                   }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                 >
-                  {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                  {Object.keys(planRates).map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
@@ -3540,7 +3768,7 @@ function AcademiaGMCApp() {
                     setEditingStudent({
                       ...editingStudent,
                       daysPerWeek: nextDays,
-                      tuitionEur: getPlanPriceEur(plan, nextDays)
+                      tuitionEur: getPlanPriceEur(plan, nextDays, planRates)
                     });
                   }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
@@ -4078,12 +4306,12 @@ function AcademiaGMCApp() {
                                   setSecondPlanForm({
                                     ...secondPlanForm,
                                     planType: np,
-                                    tuitionEur: getPlanPriceEur(np, secondPlanForm.daysPerWeek)
+                                    tuitionEur: getPlanPriceEur(np, secondPlanForm.daysPerWeek, planRates)
                                   });
                                 }}
                                 className="p-2 rounded-lg border border-slate-300 bg-white"
                               >
-                                {Object.keys(TRAINING_PLAN_RATES_EUR).map((p) => (
+                                {Object.keys(planRates).map((p) => (
                                   <option key={p} value={p}>
                                     {p}
                                   </option>
@@ -4098,7 +4326,7 @@ function AcademiaGMCApp() {
                                   setSecondPlanForm({
                                     ...secondPlanForm,
                                     daysPerWeek: nd,
-                                    tuitionEur: getPlanPriceEur(secondPlanForm.planType, nd)
+                                    tuitionEur: getPlanPriceEur(secondPlanForm.planType, nd, planRates)
                                   });
                                 }}
                                 className="p-2 rounded-lg border border-slate-300 bg-white"
