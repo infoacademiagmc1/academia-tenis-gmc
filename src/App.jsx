@@ -351,6 +351,22 @@ function AcademiaGMCApp() {
   const [leadNotifications, setLeadNotifications] = useState([]);
   const [showOpenTabsDrawer, setShowOpenTabsDrawer] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [paymentReports, setPaymentReports] = useState([]);
+  const [paymentReportFilter, setPaymentReportFilter] = useState('Todos');
+  const [previewPhotoUrl, setPreviewPhotoUrl] = useState(null);
+  const [newPaymentReportForm, setNewPaymentReportForm] = useState({
+    payerType: 'student', // 'student' | 'other'
+    studentId: '',
+    payerName: '',
+    concept: 'Mensualidad', // 'Mensualidad' | 'Consumo de tienda' | 'Otro / Pago esporádico'
+    conceptNote: '',
+    method: 'Pago móvil', // 'Pago móvil' | 'Punto de venta' | 'Efectivo (divisas)'
+    currency: '$', // '$' | '€' | 'Bs.'
+    amount: '',
+    reference: '',
+    note: '',
+    photoDataUrl: ''
+  });
 
   // Filtros y vistas
   const [searchQuery, setSearchQuery] = useState('');
@@ -512,6 +528,7 @@ function AcademiaGMCApp() {
             if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
             if (Array.isArray(data.tasksForJudith)) setTasksForJudith(data.tasksForJudith);
             if (Array.isArray(data.leadNotifications)) setLeadNotifications(data.leadNotifications);
+            if (Array.isArray(data.paymentReports)) setPaymentReports(data.paymentReports);
           }
           setCloudStatus('cloud');
         },
@@ -1120,13 +1137,20 @@ function AcademiaGMCApp() {
     syncToCloud({ leadNotifications: nextNotifications });
   };
 
-  const handleUpdateLeadStatus = (leadId, nextStatus) => {
-    const nextLeads = leads.map((l) => (l.id === leadId ? { ...l, status: nextStatus } : l));
-    setLeads(nextLeads);
-    syncToCloud({ leads: nextLeads });
-    const target = nextLeads.find((l) => l.id === leadId);
-    if (target) addAudit(`Actualizó estado de interesado ${target.name} a ${nextStatus}.`);
-    showToast('Estado de seguimiento actualizado.');
+  // Reportes de Pagos (Margaret -> Judith / Dueño)
+  const handleTogglePaymentReportStatus = (reportId) => {
+    if (!isOwnerOrAdmin) return;
+    const nextReports = paymentReports.map((r) =>
+      r.id === reportId
+        ? { ...r, status: r.status === 'Verificado' ? 'Pendiente' : 'Verificado' }
+        : r
+    );
+    setPaymentReports(nextReports);
+    syncToCloud({ paymentReports: nextReports });
+    const target = nextReports.find((r) => r.id === reportId);
+    if (target) {
+      addAudit(`Marcó reporte de pago de ${target.studentName} como ${target.status}.`);
+    }
   };
 
   const handleUpdateLeadNotes = (leadId, notes) => {
@@ -1223,6 +1247,105 @@ function AcademiaGMCApp() {
     );
     setTasksForJudith(nextTasks);
     syncToCloud({ tasksForJudith: nextTasks });
+  };
+
+  // Comprimir foto del billete / comprobante para no saturar Firebase
+  const handlePaymentPhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_W = 800;
+        const scale = img.width > MAX_W ? MAX_W / img.width : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.65);
+        setNewPaymentReportForm((prev) => ({ ...prev, photoDataUrl: compressed }));
+      };
+      img.src = event.target?.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddPaymentReport = (e) => {
+    e.preventDefault();
+    const amountNum = parseFloat(newPaymentReportForm.amount);
+    if (!amountNum || amountNum <= 0) {
+      showToast('Ingresa un monto válido.', 'error');
+      return;
+    }
+    const student = students.find((s) => s.id === newPaymentReportForm.studentId);
+    const finalPayerName =
+      newPaymentReportForm.payerType === 'student'
+        ? student?.name || ''
+        : newPaymentReportForm.payerName.trim();
+    if (!finalPayerName) {
+      showToast('Selecciona un tenista o escribe el nombre de quien pagó.', 'error');
+      return;
+    }
+    const created = {
+      id: `pay-${Date.now()}`,
+      payerName: finalPayerName,
+      studentId: newPaymentReportForm.payerType === 'student' ? newPaymentReportForm.studentId : null,
+      concept: newPaymentReportForm.concept,
+      conceptNote: newPaymentReportForm.conceptNote.trim(),
+      method: newPaymentReportForm.method,
+      currency: newPaymentReportForm.currency,
+      amount: amountNum,
+      reference: newPaymentReportForm.reference.trim(),
+      note: newPaymentReportForm.note.trim(),
+      photoDataUrl: newPaymentReportForm.photoDataUrl || '',
+      status: 'Por verificar',
+      reportedBy: currentSession?.name || 'Margaret Blanco',
+      reportedAt: new Date().toLocaleString('es-VE'),
+      verifiedBy: null,
+      verifiedAt: null
+    };
+    const nextReports = [created, ...paymentReports];
+    setPaymentReports(nextReports);
+    syncToCloud({ paymentReports: nextReports });
+    addAudit(
+      `Reportó pago (${created.concept} - ${created.method}): ${created.currency}${created.amount} de ${created.payerName}.`
+    );
+    setNewPaymentReportForm({
+      payerType: 'student',
+      studentId: '',
+      payerName: '',
+      concept: 'Mensualidad',
+      conceptNote: '',
+      method: 'Pago móvil',
+      currency: '$',
+      amount: '',
+      reference: '',
+      note: '',
+      photoDataUrl: ''
+    });
+    showToast('Pago reportado y enviado a Judith para verificación.');
+  };
+
+  const handleUpdatePaymentReportStatus = (reportId, nextStatus) => {
+    const nextReports = paymentReports.map((r) =>
+      r.id === reportId
+        ? {
+            ...r,
+            status: nextStatus,
+            verifiedBy: currentSession?.name || 'Judith Cañizalez',
+            verifiedAt: new Date().toLocaleString('es-VE')
+          }
+        : r
+    );
+    setPaymentReports(nextReports);
+    syncToCloud({ paymentReports: nextReports });
+    const target = nextReports.find((r) => r.id === reportId);
+    if (target) {
+      addAudit(`Marcó reporte de pago de ${target.payerName} (${target.currency}${target.amount}) como ${nextStatus}.`);
+    }
+    showToast(`Reporte marcado como ${nextStatus}.`);
   };
 
   // ==========================================
@@ -1966,6 +2089,25 @@ function AcademiaGMCApp() {
             <UserPlus className="w-4 h-4" />
             Interesados
           </button>
+          {(isCoordinator || isOwnerOrAdmin) && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('payments')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
+                activeTab === 'payments'
+                  ? 'bg-[#0f172a] text-[#fbbf24]'
+                  : 'bg-white text-slate-700 border border-slate-200'
+              }`}
+            >
+              <Receipt className="w-4 h-4" />
+              Reportes de Pagos
+              {paymentReports.filter((r) => r.status === 'Por verificar').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0f172a] text-[10px] font-black">
+                  {paymentReports.filter((r) => r.status === 'Por verificar').length}
+                </span>
+              )}
+            </button>
+          )}
           {!isCoordinator && !isDirector && (
             <button
               type="button"
@@ -1997,1445 +2139,176 @@ function AcademiaGMCApp() {
         </div>
 
         {/* ==========================================
-            PESTAÑA: TENISTAS Y ATLETAS
+            PESTAÑA: REPORTES DE PAGOS (MARGARET / JUDITH)
         ========================================== */}
-        {activeTab === 'students' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
-                <div className="relative flex-1">
-                  <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Buscar por nombre, plan o nivel..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-11 pr-10 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Limpiar búsqueda"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <select
-                  value={campusFilter}
-                  onChange={(e) => setCampusFilter(e.target.value)}
-                  className="px-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
-                >
-                  <option value="Todas">Todas las sedes</option>
-                  {CAMPUSES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+        {activeTab === 'paymentReports' && (isCoordinator || isOwnerOrAdmin) && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-extrabold text-sm text-[#0f172a]">
+                  Reportes de Pagos
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  {isCoordinator
+                    ? 'Registra los pagos que te reporten los representantes o alumnos para que Judith los verifique.'
+                    : 'Revisa y verifica los pagos reportados por Margaret desde cancha.'}
+                </p>
               </div>
-              {canManageStudents && !isCoordinator && !isDirector && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddStudentModal(true)}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm hover:bg-slate-800 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  Nuevo Tenista / Atleta
-                </button>
-              )}
-            </div>
-
-            {/* Filtro rápido por estado de pago */}
-            <div className="flex flex-wrap items-center gap-2">
-              {!isCoordinator && !isDirector &&
-                ['Todos', 'Pendientes', 'Pagados'].map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setPaymentStatusFilter(status)}
-                    className={`px-4 py-2 rounded-xl text-sm font-bold cursor-pointer transition ${
-                      paymentStatusFilter === status
-                        ? 'bg-[#0f172a] text-[#fbbf24] shadow-sm'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {status}
-                  </button>
-                ))}
-              <span className="ml-auto text-sm text-slate-500 font-semibold">
-                {filteredStudents.length}{' '}
-                {filteredStudents.length === 1 ? 'resultado' : 'resultados'}
+              <span className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs">
+                {paymentReports.filter((r) => r.status === 'Pendiente').length} pendientes
               </span>
             </div>
 
-            {filteredStudents.length === 0 ? (
-              <div className="text-center py-10 text-sm text-slate-500">
-                No se encontraron tenistas o atletas.
-              </div>
-            ) : isDirector ? (
-              /* Vista exclusiva para Director: nombre, contacto, WhatsApp, plan y horarios */
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredStudents.map((s) => {
-                  const studentSlots = schedules.filter((sc) =>
-                    sc.studentIds?.includes(s.id)
-                  );
-                  const digits = (s.phone || '').replace(/\D/g, '');
-                  const waUrl = digits
-                    ? `https://wa.me/${digits}`
-                    : 'https://wa.me/';
-                  return (
-                    <div
-                      key={s.id}
-                      className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#fbbf24] transition space-y-3 flex flex-col justify-between"
-                    >
-                      <div className="space-y-2">
-                        <div className="font-black text-base text-[#0f172a]">
-                          {s.name}
-                        </div>
-                        <div className="text-xs font-semibold text-slate-600">
-                          {s.phone || 'Sin número registrado'}
-                        </div>
-                        <div>
-                          <span className="inline-block px-2.5 py-1 rounded-lg bg-[#0f172a] text-[#fbbf24] text-[11px] font-bold">
-                            {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
-                            {s.secondaryPlan
-                              ? ` + ${s.secondaryPlan.type} (${s.secondaryPlan.planType})`
-                              : ''}
-                          </span>
-                        </div>
-                        <div className="space-y-1 pt-1">
-                          <div className="text-[11px] font-bold text-slate-500">
-                            Días y horas de asistencia:
-                          </div>
-                          {studentSlots.length === 0 ? (
-                            <div className="text-[11px] text-slate-400">
-                              Sin horario asignado
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {studentSlots.map((sl) => (
-                                <span
-                                  key={sl.id}
-                                  className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
-                                >
-                                  {sl.day} {sl.hour} ({sl.campus})
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs text-center transition"
-                      >
-                        WhatsApp directo
-                      </a>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : isCoordinator ? (
-              /* Vista compacta y moderna exclusiva para Coordinadora (Margaret) */
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredStudents.map((s) => (
-                  <div
-                    key={s.id}
-                    onClick={() => {
-                      setSelectedStudentDetail(s);
-                      setStudentDetailTab('ficha');
-                    }}
-                    className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#fbbf24] hover:shadow-sm transition cursor-pointer flex flex-col justify-between gap-2.5"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="font-bold text-sm text-[#0f172a] leading-snug">
-                          {s.name}
-                        </div>
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
-                          {s.type}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {s.level} • {s.campus}
-                      </div>
-                      {s.phone && (
-                        <div className="text-xs font-medium text-slate-700 pt-0.5">
-                          {s.phone}
-                        </div>
-                      )}
-                      {s.dependencyType === 'Dependiente' && (
-                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/70 rounded-lg px-2 py-1 font-medium">
-                          Tutor: {s.tutorName || 'Sin nombre'}
-                          {s.tutorPhone ? ` • ${s.tutorPhone}` : ''}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedStudentDetail(s);
-                        setStudentDetailTab('ficha');
-                      }}
-                      className="w-full py-1.5 rounded-xl bg-slate-100 hover:bg-[#0f172a] hover:text-[#fbbf24] text-[#0f172a] font-bold text-xs transition cursor-pointer"
-                    >
-                      Ver contacto / Horario
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              /* Vista amplia y legible aprobada para Judith (Administradora) y Dueño */
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredStudents.map((s) => {
-                  const storeDebt = getStudentStoreDebt(s.id);
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => {
-                        setSelectedStudentDetail(s);
-                        setStudentDetailTab('ficha');
-                      }}
-                      className="p-5 rounded-2xl border border-slate-200 bg-slate-50 hover:border-[#fbbf24] hover:shadow-md transition cursor-pointer space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="font-black text-base sm:text-lg text-[#0f172a]">
-                            {s.name}
-                          </div>
-                          <div className="text-sm text-slate-600 mt-0.5">
-                            {s.type} • {s.level} • {s.campus}
-                          </div>
-                          {s.phone && (
-                            <div className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                              {s.phone}
-                            </div>
-                          )}
-                          {isCoordinator && s.dependencyType === 'Dependiente' && (
-                            <div className="text-xs sm:text-sm text-amber-800 font-semibold mt-1">
-                              Tutor: {s.tutorName || 'Sin nombre'}
-                              {s.tutorPhone ? ` • ${s.tutorPhone}` : ''}
-                            </div>
-                          )}
-                        </div>
-                        {!isCoordinator && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (canManageStudents) handleToggleTuition(s.id);
-                            }}
-                            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 ${
-                              canManageStudents ? 'cursor-pointer' : 'cursor-default'
-                            } ${
-                              s.tuitionPaid
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : 'bg-rose-100 text-rose-800 border border-rose-200'
-                            }`}
-                          >
-                            {s.tuitionPaid ? 'Pagada' : 'Pendiente'}
-                          </button>
-                        )}
-                      </div>
-
-                      {!isCoordinator && (
-                        <div className="flex flex-wrap gap-2 text-xs sm:text-sm">
-                          <span className="px-3 py-1 rounded-xl bg-[#0f172a] text-[#fbbf24] font-bold">
-                            {s.planType || 'Grupo de 4'} • {s.daysPerWeek || 2} d/sem
-                            {s.secondaryPlan ? ' + 2do plan' : ''}
-                          </span>
-                          <span className="px-3 py-1 rounded-xl bg-white border border-slate-300 font-bold text-slate-800">
-                            €{getStudentTotalTuitionEur(s)} (Bs.{' '}
-                            {(getStudentTotalTuitionEur(s) * eurRate).toFixed(2)})
-                          </span>
-                          <span className="px-3 py-1 rounded-xl bg-sky-100 text-sky-900 font-bold">
-                            Tienda: ${storeDebt.toFixed(2)} (Bs. {(storeDebt * usdRate).toFixed(2)})
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedStudentDetail(s);
-                            setStudentDetailTab('ficha');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 text-[#0f172a] font-extrabold text-xs sm:text-sm hover:bg-amber-200 cursor-pointer"
-                        >
-                          {isCoordinator ? 'Ver contacto / Horario' : 'Ver cuenta / Detalle'}
-                        </button>
-
-                        {!isCoordinator && canManageStudents && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingStudent(s);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs sm:text-sm hover:bg-slate-100 cursor-pointer"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                              Editar
-                            </button>
-                            {isOwnerOrAdmin && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteStudent(s.id);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs sm:text-sm hover:bg-rose-100 cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                                Eliminar
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ==========================================
-            PESTAÑA: HORARIOS Y GRUPOS
-        ========================================== */}
-        {activeTab === 'schedules' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-extrabold text-sm text-[#0f172a]">Horarios y Grupos</h2>
-              <div className="flex flex-wrap gap-2">
-                {CAMPUSES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setScheduleCampusFilter(c)}
-                    className={`px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-                      scheduleCampusFilter === c
-                        ? 'bg-[#0f172a] text-[#fbbf24]'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Leyenda y selector de tipo de asignación */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-bold text-slate-600 mr-1">
-                  {canManageSchedules ? 'Selecciona el motivo para asignar:' : 'Leyenda:'}
-                </span>
-                {SLOT_ATTENDANCE_TYPES.map((t) => {
-                  const isActive = scheduleAssignType === t.id;
-                  if (!canManageSchedules) {
-                    return (
-                      <span
-                        key={t.id}
-                        className={`px-2.5 py-1 rounded-xl font-bold ${t.badgeClass}`}
-                      >
-                        {t.label}
-                      </span>
-                    );
+            <form
+              onSubmit={handleAddPaymentReport}
+              className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select
+                  value={newPaymentReportForm.studentId}
+                  onChange={(e) =>
+                    setNewPaymentReportForm({
+                      ...newPaymentReportForm,
+                      studentId: e.target.value
+                    })
                   }
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setScheduleAssignType(t.id)}
-                      className={`px-3 py-1.5 rounded-xl font-extrabold transition cursor-pointer ${
-                        t.badgeClass
-                      } ${
-                        isActive
-                          ? 'ring-2 ring-[#0f172a] ring-offset-1 shadow-sm scale-[1.02]'
-                          : 'opacity-65 hover:opacity-100'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-[11px] border-collapse min-w-[780px]">
-                <thead>
-                  <tr className="bg-[#0f172a] text-[#fbbf24]">
-                    <th className="p-2 text-left border border-slate-700 w-24">Hora</th>
-                    {DAYS.map((day) => (
-                      <th key={day} className="p-2 text-center border border-slate-700">
-                        {day}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {HOURS.map((hour) => (
-                    <tr key={hour} className="border-b border-slate-200">
-                      <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200 whitespace-nowrap">
-                        {hour}
-                      </td>
-                      {DAYS.map((day) => {
-                        const slot = schedules.find(
-                          (sc) =>
-                            sc.campus === scheduleCampusFilter &&
-                            sc.day === day &&
-                            sc.hour === hour
-                        );
-                        const slotStudentIds = slot?.studentIds || [];
-                        return (
-                          <td
-                            key={day}
-                            className="p-1.5 border border-slate-200 align-top min-w-[115px] bg-white"
-                          >
-                            <div className="space-y-1">
-                              {slotStudentIds.map((sid) => {
-                                const st = students.find((s) => s.id === sid);
-                                if (!st) return null;
-                                const typeId = slot?.studentMeta?.[sid] || 'regular';
-                                const style = getSlotAttendanceStyle(typeId);
-                                return (
-                                  <div
-                                    key={sid}
-                                    className={`px-2 py-1 rounded-lg font-bold flex items-center justify-between gap-1 ${style.badgeClass}`}
-                                    title={style.label}
-                                  >
-                                    <span className="truncate">{st.name}</span>
-                                    {canManageSchedules && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleRemoveStudentFromSlot(
-                                            scheduleCampusFilter,
-                                            day,
-                                            hour,
-                                            sid
-                                          )
-                                        }
-                                        className="hover:text-rose-700 cursor-pointer shrink-0 font-black"
-                                        aria-label={`Quitar a ${st.name}`}
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                              {canManageSchedules && (
-                                <select
-                                  value=""
-                                  onChange={(e) => {
-                                    if (e.target.value) {
-                                      handleAssignStudentToSlot(
-                                        scheduleCampusFilter,
-                                        day,
-                                        hour,
-                                        e.target.value,
-                                        scheduleAssignType
-                                      );
-                                    }
-                                  }}
-                                  className="w-full p-1 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-600 cursor-pointer"
-                                >
-                                  <option value="">+ Asignar</option>
-                                  {students
-                                    .filter((s) => !slotStudentIds.includes(s.id))
-                                    .map((s) => (
-                                      <option key={s.id} value={s.id}>
-                                        {s.name}
-                                      </option>
-                                    ))}
-                                </select>
-                              )}
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==========================================
-            PESTAÑA: TARIFARIO Y TASAS
-        ========================================== */}
-        {activeTab === 'rates' && !isDirector && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-extrabold text-sm text-[#0f172a]">
-                Tarifario Oficial (€) y Tasas de Cambio
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-                  <span className="font-bold text-slate-600">Tasa €:</span>
-                  {canEditRates ? (
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={eurRate}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 0;
-                        setEurRate(val);
-                        syncToCloud({ eurRate: val });
-                      }}
-                      className="w-20 p-1 rounded-lg border border-slate-300 bg-white font-black text-[#0f172a]"
-                    />
-                  ) : (
-                    <strong className="text-[#0f172a]">Bs. {eurRate}</strong>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-                  <span className="font-bold text-slate-600">Tasa $:</span>
-                  {canEditRates ? (
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={usdRate}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 0;
-                        setUsdRate(val);
-                        syncToCloud({ usdRate: val });
-                      }}
-                      className="w-20 p-1 rounded-lg border border-slate-300 bg-white font-black text-[#0f172a]"
-                    />
-                  ) : (
-                    <strong className="text-[#0f172a]">Bs. {usdRate}</strong>
-                  )}
-                </div>
-                {canEditRates && (
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPlanForm((prev) => !prev)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Nuevo Programa
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {canEditRates && showNewPlanForm && (
-              <form
-                onSubmit={handleCreatePlan}
-                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs"
-              >
-                <div className="font-bold text-[#0f172a]">Agregar nuevo programa de entrenamiento</div>
-                <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Nombre / Grupo (ej: Grupo de 3)"
-                    value={newPlanForm.name}
-                    onChange={(e) => setNewPlanForm({ ...newPlanForm, name: e.target.value })}
-                    className="sm:col-span-2 p-2 rounded-xl border border-slate-300 bg-white font-semibold"
-                  />
-                  {[1, 2, 3, 4, 5].map((d) => (
-                    <div key={d} className="flex flex-col gap-0.5">
-                      <label className="text-[10px] font-bold text-slate-500">{d} {d === 1 ? 'día' : 'días'} (€)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={newPlanForm[d]}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, [d]: e.target.value })}
-                        className="p-2 rounded-xl border border-slate-300 bg-white font-bold"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPlanForm(false)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                  >
-                    Guardar Programa
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#0f172a] text-[#fbbf24]">
-                    <th className="p-2 text-left border border-slate-700">Plan / Grupo</th>
-                    {[1, 2, 3, 4, 5].map((d) => (
-                      <th key={d} className="p-2 text-center border border-slate-700">
-                        {d} {d === 1 ? 'día' : 'días'}
-                      </th>
-                    ))}
-                    {canEditRates && (
-                      <th className="p-2 text-center border border-slate-700 w-28">Acciones</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(planRates).map(([planName, table]) => {
-                    const isEditing = editingPlanName === planName;
-                    return (
-                      <tr key={planName} className="border-b border-slate-200">
-                        <td className="p-2 font-bold text-[#0f172a] bg-slate-50 border border-slate-200">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              value={editingPlanDraft.name}
-                              onChange={(e) =>
-                                setEditingPlanDraft({ ...editingPlanDraft, name: e.target.value })
-                              }
-                              className="w-full p-1.5 rounded-lg border border-slate-300 bg-white font-bold text-[#0f172a]"
-                            />
-                          ) : (
-                            planName
-                          )}
-                        </td>
-                        {[1, 2, 3, 4, 5].map((d) => (
-                          <td key={d} className="p-2 text-center border border-slate-200">
-                            {isEditing ? (
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={editingPlanDraft[d]}
-                                onChange={(e) =>
-                                  setEditingPlanDraft({
-                                    ...editingPlanDraft,
-                                    [d]: e.target.value
-                                  })
-                                }
-                                className="w-16 p-1 rounded-lg border border-slate-300 bg-white font-black text-center text-[#0f172a]"
-                              />
-                            ) : (
-                              <>
-                                <div className="font-black text-[#0f172a]">€{table[d]}</div>
-                                <div className="text-[10px] text-slate-500">
-                                  Bs. {(table[d] * eurRate).toFixed(2)}
-                                </div>
-                              </>
-                            )}
-                          </td>
-                        ))}
-                        {canEditRates && (
-                          <td className="p-2 text-center border border-slate-200">
-                            {isEditing ? (
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={handleSaveEditPlan}
-                                  className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] cursor-pointer"
-                                >
-                                  Guardar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingPlanName(null)}
-                                  className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 font-bold text-[10px] cursor-pointer"
-                                >
-                                  Cancelar
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEditPlan(planName)}
-                                  className="p-1.5 rounded-lg bg-amber-100 text-[#0f172a] hover:bg-amber-200 cursor-pointer"
-                                  title="Editar programa"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePlan(planName)}
-                                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
-                                  title="Eliminar programa"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==========================================
-            PESTAÑA: TIENDA / INVENTARIO
-        ========================================== */}
-        {activeTab === 'store' && !isDirector && (() => {
-          const campusProducts = products.filter(
-            (p) => (p.campus || 'Sede Parque El Retiro') === storeCampusFilter
-          );
-          const totalUnits = campusProducts.reduce((acc, p) => acc + (p.stock || 0), 0);
-          const lowStockCount = campusProducts.filter((p) => (p.stock || 0) <= 5).length;
-          const todayStr = new Date().toLocaleDateString('es-VE');
-          const filteredOrders = storeOrders.filter((o) => {
-            const matchToday = storeOrdersView === 'all' || o.date === todayStr;
-            const matchCampus =
-              !storeOrdersOnlyCampus ||
-              (o.campus || 'Sede Parque El Retiro') === storeCampusFilter;
-            return matchToday && matchCampus;
-          });
-          const ordersTotalUsd = filteredOrders.reduce(
-            (acc, o) => acc + (parseFloat(o.totalUsd) || 0),
-            0
-          );
-          const ordersPaidUsd = filteredOrders
-            .filter((o) => o.paid)
-            .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
-          const ordersPendingUsd = ordersTotalUsd - ordersPaidUsd;
-
-          return (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-5">
-              {/* Selector grande de sede */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {CAMPUSES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setStoreCampusFilter(c)}
-                    className={`py-3 px-4 rounded-2xl text-sm font-black transition cursor-pointer border ${
-                      storeCampusFilter === c
-                        ? 'bg-[#0f172a] text-[#fbbf24] border-[#0f172a] shadow'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-
-              {/* Resumen del inventario de la sede */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-slate-500 font-semibold">Artículos en {storeCampusFilter}</div>
-                  <div className="text-xl font-black text-[#0f172a]">{campusProducts.length}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-slate-500 font-semibold">Unidades totales</div>
-                  <div className="text-xl font-black text-[#0f172a]">{totalUnits}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                  <div className="text-amber-800 font-semibold">Stock bajo (≤ 5)</div>
-                  <div className="text-xl font-black text-amber-800">{lowStockCount}</div>
-                </div>
-              </div>
-
-              {/* Formulario de agregar producto (Administradora / Judith) */}
-              {canManageInventory && (
-                <form
-                  onSubmit={handleAddProduct}
-                  className="p-3 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs"
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                 >
-                  <input
-                    type="text"
-                    placeholder={`Nuevo producto (${storeCampusFilter})`}
-                    value={newProductForm.name}
-                    onChange={(e) => setNewProductForm({ ...newProductForm, name: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
+                  <option value="">Selecciona tenista / atleta...</option>
+                  {students.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex gap-1.5">
+                  <select
+                    value={newPaymentReportForm.currency}
+                    onChange={(e) =>
+                      setNewPaymentReportForm({
+                        ...newPaymentReportForm,
+                        currency: e.target.value
+                      })
+                    }
+                    className="p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                  >
+                    <option value="Bs.">Bs.</option>
+                    <option value="$">$</option>
+                    <option value="€">€</option>
+                  </select>
                   <input
                     type="number"
                     step="0.01"
-                    placeholder="Precio ($)"
-                    value={newProductForm.priceUsd}
+                    placeholder="Monto"
+                    value={newPaymentReportForm.amount}
                     onChange={(e) =>
-                      setNewProductForm({ ...newProductForm, priceUsd: e.target.value })
+                      setNewPaymentReportForm({
+                        ...newPaymentReportForm,
+                        amount: e.target.value
+                      })
                     }
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    className="flex-1 p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
                   />
-                  <input
-                    type="number"
-                    placeholder="Stock inicial"
-                    value={newProductForm.stock}
-                    onChange={(e) => setNewProductForm({ ...newProductForm, stock: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                  >
-                    + Agregar producto
-                  </button>
-                </form>
-              )}
-
-              {/* Tarjetas de inventario */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                {campusProducts.length === 0 ? (
-                  <div className="col-span-full text-center py-6 text-slate-500">
-                    No hay productos registrados en {storeCampusFilter}.
-                  </div>
-                ) : (
-                  campusProducts.map((p) => {
-                    const statusLabel =
-                      p.stock <= 0 ? 'Agotado' : p.stock <= 5 ? 'Stock bajo' : 'Disponible';
-                    const statusClass =
-                      p.stock <= 0
-                        ? 'bg-rose-100 text-rose-800'
-                        : p.stock <= 5
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-emerald-100 text-emerald-800';
-                    return (
-                      <div
-                        key={p.id}
-                        className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="font-black text-sm text-[#0f172a]">{p.name}</div>
-                            <div className="text-[11px] font-bold text-slate-600">
-                              ${p.priceUsd.toFixed(2)} • Bs. {(p.priceUsd * usdRate).toFixed(2)}
-                            </div>
-                          </div>
-                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${statusClass}`}>
-                            {statusLabel}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                          <div className="text-xs font-bold text-slate-700">
-                            Stock: <span className="text-base font-black text-[#0f172a]">{p.stock}</span>
-                          </div>
-                          {canManageInventory && (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(p.id, -1)}
-                                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 font-black text-base cursor-pointer"
-                              >
-                                −
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustStock(p.id, 1)}
-                                className="w-8 h-8 rounded-lg bg-[#0f172a] text-[#fbbf24] hover:bg-slate-800 font-black text-base cursor-pointer"
-                              >
-                                +
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Registrar venta / consumo (Coordinadora / Margaret) */}
-              {canRegisterStoreSale && (
-                <form
-                  onSubmit={handleCreateStoreOrder}
-                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs"
-                >
-                  <div className="font-black text-sm text-[#0f172a]">
-                    Registrar Consumo / Venta ({storeCampusFilter})
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-                    <select
-                      value={newOrderForm.studentId}
-                      onChange={(e) =>
-                        setNewOrderForm({ ...newOrderForm, studentId: e.target.value })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    >
-                      <option value="">Selecciona tenista...</option>
-                      {students.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={newOrderForm.productId}
-                      onChange={(e) =>
-                        setNewOrderForm({ ...newOrderForm, productId: e.target.value })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    >
-                      <option value="">Selecciona producto...</option>
-                      {campusProducts.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (${p.priceUsd.toFixed(2)} - Disp: {p.stock})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min="1"
-                      value={newOrderForm.qty}
-                      onChange={(e) =>
-                        setNewOrderForm({ ...newOrderForm, qty: parseInt(e.target.value, 10) || 1 })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                      placeholder="Cantidad"
-                    />
-                    <select
-                      value={newOrderForm.paid ? 'paid' : 'pending'}
-                      onChange={(e) =>
-                        setNewOrderForm({ ...newOrderForm, paid: e.target.value === 'paid' })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
-                    >
-                      <option value="pending">Pendiente</option>
-                      <option value="paid">Pagado</option>
-                    </select>
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                    >
-                      Registrar Venta
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Historial de ventas / consumos */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-black text-sm text-[#0f172a]">
-                    Historial de Ventas / Consumos
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setStoreOrdersView('all')}
-                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                        storeOrdersView === 'all'
-                          ? 'bg-[#0f172a] text-[#fbbf24]'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      Todas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStoreOrdersView('today')}
-                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                        storeOrdersView === 'today'
-                          ? 'bg-[#0f172a] text-[#fbbf24]'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      Solo hoy
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStoreOrdersOnlyCampus((prev) => !prev)}
-                      className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                        storeOrdersOnlyCampus
-                          ? 'bg-[#0f172a] text-[#fbbf24]'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      Solo esta sede
-                    </button>
-                  </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-slate-500 font-semibold">Total del listado</div>
-                    <div className="font-black text-[#0f172a]">
-                      ${ordersTotalUsd.toFixed(2)} (Bs. {(ordersTotalUsd * usdRate).toFixed(2)})
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="text-emerald-700 font-semibold">Cobrado</div>
-                    <div className="font-black text-emerald-800">
-                      ${ordersPaidUsd.toFixed(2)} (Bs. {(ordersPaidUsd * usdRate).toFixed(2)})
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                    <div className="text-rose-700 font-semibold">Pendiente por cobrar</div>
-                    <div className="font-black text-rose-800">
-                      ${ordersPendingUsd.toFixed(2)} (Bs. {(ordersPendingUsd * usdRate).toFixed(2)})
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  {filteredOrders.length === 0 ? (
-                    <div className="text-center py-6 text-slate-500">
-                      No hay ventas registradas para este filtro.
-                    </div>
-                  ) : (
-                    filteredOrders.map((o) => {
-                      const st = students.find((s) => s.id === o.studentId);
-                      return (
-                        <div
-                          key={o.id}
-                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="font-bold text-[#0f172a]">
-                              {st?.name || 'Tenista'} — {o.qty}x {o.productName}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {o.campus || 'Sede Parque El Retiro'} • {o.date}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="text-right">
-                              <div className="font-black text-[#0f172a]">
-                                ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
-                              </div>
-                              <div className="text-[10px] text-slate-500">
-                                Bs. {((parseFloat(o.totalUsd) || 0) * usdRate).toFixed(2)}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={!canToggleStorePaid}
-                              onClick={() => handleToggleStoreOrderPaid(o.id)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                                canToggleStorePaid ? 'cursor-pointer' : 'cursor-default'
-                              } ${
-                                o.paid
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-rose-100 text-rose-800'
-                              }`}
-                            >
-                              {o.paid ? 'Pagado' : 'Pendiente'}
-                            </button>
-                          </div>
-                        </div>
-                      );
+                <select
+                  value={newPaymentReportForm.method}
+                  onChange={(e) =>
+                    setNewPaymentReportForm({
+                      ...newPaymentReportForm,
+                      method: e.target.value
                     })
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* ==========================================
-            PESTAÑA: GASTOS
-        ========================================== */}
-        {activeTab === 'expenses' && isOwnerOrAdmin && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-            <h2 className="font-extrabold text-sm text-[#0f172a]">Gastos Operativos</h2>
-            <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-              <input
-                type="text"
-                placeholder="Descripción del gasto"
-                value={newExpenseForm.description}
-                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, description: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <select
-                value={newExpenseForm.category}
-                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, category: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300 bg-white"
-              >
-                <option value="Canchas">Canchas</option>
-                <option value="Nómina">Nómina</option>
-                <option value="Material Deportivo">Material Deportivo</option>
-                <option value="Servicios">Servicios</option>
-                <option value="Otros">Otros</option>
-              </select>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Monto ($)"
-                value={newExpenseForm.amountUsd}
-                onChange={(e) => setNewExpenseForm({ ...newExpenseForm, amountUsd: e.target.value })}
-                className="p-2.5 rounded-xl border border-slate-300"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-              >
-                + Registrar gasto
-              </button>
-            </form>
-            <div className="space-y-2 text-xs">
-              {expenses.map((ex) => (
-                <div
-                  key={ex.id}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between"
+                  }
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                 >
-                  <div>
-                    <div className="font-bold text-[#0f172a]">{ex.description}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {ex.category} • {ex.date}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-black text-rose-700">${(parseFloat(ex.amountUsd) || 0).toFixed(2)}</div>
-                    <div className="text-[10px] text-slate-500">
-                      Bs. {((parseFloat(ex.amountUsd) || 0) * usdRate).toFixed(2)}
-                    </div>
-                  </div>
+                  <option value="Pago Móvil">Pago Móvil</option>
+                  <option value="Transferencia">Transferencia</option>
+                  <option value="Zelle">Zelle</option>
+                  <option value="Efectivo">Efectivo</option>
+                  <option value="Punto de Venta">Punto de Venta</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="N° de referencia (opcional)"
+                  value={newPaymentReportForm.reference}
+                  onChange={(e) =>
+                    setNewPaymentReportForm({
+                      ...newPaymentReportForm,
+                      reference: e.target.value
+                    })
+                  }
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Concepto / nota (ej: mensualidad + agua)"
+                  value={newPaymentReportForm.note}
+                  onChange={(e) =>
+                    setNewPaymentReportForm({
+                      ...newPaymentReportForm,
+                      note: e.target.value
+                    })
+                  }
+                  className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
+                >
+                  + Reportar Pago
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2 text-xs">
+              {paymentReports.length === 0 ? (
+                <div className="text-center py-6 text-slate-500">
+                  Aún no hay reportes de pagos registrados.
                 </div>
-              ))}
+              ) : (
+                paymentReports.map((r) => (
+                  <div
+                    key={r.id}
+                    className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
+                      r.status === 'Verificado'
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-black text-sm text-[#0f172a]">
+                        {r.studentName} — {r.currency} {Number(r.amount || 0).toFixed(2)}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        {r.method}
+                        {r.reference ? ` • Ref: ${r.reference}` : ''}
+                        {r.note ? ` • ${r.note}` : ''}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Reportado por: {r.reportedBy} • {r.createdAt}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!isOwnerOrAdmin}
+                      onClick={() => handleTogglePaymentReportStatus(r.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
+                        isOwnerOrAdmin ? 'cursor-pointer' : 'cursor-default'
+                      } ${
+                        r.status === 'Verificado'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-amber-100 text-amber-900 border border-amber-300'
+                      }`}
+                    >
+                      {r.status === 'Verificado' ? 'Verificado' : isOwnerOrAdmin ? 'Marcar Verificado' : 'Pendiente'}
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
-
-        {/* ==========================================
-            PESTAÑA: GANANCIAS / CIERRE DEL MES
-        ========================================== */}
-        {activeTab === 'profits' && isOwnerOrAdmin && (() => {
-          const tuitionPaidBs = totalEurPaid * eurRate;
-          const storePaidBs = totalStorePaidUsd * usdRate;
-          const totalIncomeBs = tuitionPaidBs + storePaidBs;
-          const totalExpensesBs = totalExpensesUsd * usdRate;
-          const netProfitBs = totalIncomeBs - totalExpensesBs;
-          const netProfitUsd = usdRate > 0 ? netProfitBs / usdRate : 0;
-
-          return (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-black text-base text-[#0f172a]">
-                    Ganancias / Cierre del Mes
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Desglose detallado de ingresos cobrados, gastos operativos y ganancia neta.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <label className="font-bold text-slate-600">Mes:</label>
-                  <input
-                    type="month"
-                    value={selectedProfitMonth}
-                    onChange={(e) => setSelectedProfitMonth(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-[#0f172a]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
-                  <div className="text-xs font-bold text-emerald-800">
-                    1. Mensualidades Cobradas
-                  </div>
-                  <div className="text-2xl font-black text-emerald-900">
-                    €{totalEurPaid.toFixed(2)}
-                  </div>
-                  <div className="text-xs font-semibold text-emerald-700">
-                    Bs. {tuitionPaidBs.toFixed(2)}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-1">
-                  <div className="text-xs font-bold text-sky-800">
-                    2. Ventas de Tienda Cobradas
-                  </div>
-                  <div className="text-2xl font-black text-sky-900">
-                    ${totalStorePaidUsd.toFixed(2)}
-                  </div>
-                  <div className="text-xs font-semibold text-sky-700">
-                    Bs. {storePaidBs.toFixed(2)}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-1">
-                  <div className="text-xs font-bold text-rose-800">
-                    3. Gastos Operativos
-                  </div>
-                  <div className="text-2xl font-black text-rose-900">
-                    ${totalExpensesUsd.toFixed(2)}
-                  </div>
-                  <div className="text-xs font-semibold text-rose-700">
-                    Bs. {totalExpensesBs.toFixed(2)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-[#0f172a] text-white border border-[#fbbf24]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs font-bold text-[#fbbf24] uppercase tracking-wide">
-                    4. Ganancia Neta del Mes ({selectedProfitMonth})
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    Total Ingresos (Bs. {totalIncomeBs.toFixed(2)}) − Total Gastos (Bs.{' '}
-                    {totalExpensesBs.toFixed(2)})
-                  </div>
-                </div>
-                <div className="text-left sm:text-right">
-                  <div
-                    className={`text-2xl sm:text-3xl font-black ${
-                      netProfitBs >= 0 ? 'text-[#fbbf24]' : 'text-rose-400'
-                    }`}
-                  >
-                    Bs. {netProfitBs.toFixed(2)}
-                  </div>
-                  <div className="text-xs font-bold text-slate-300">
-                    Ref. USD: ${netProfitUsd.toFixed(2)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* ==========================================
-            PESTAÑA: INTERESADOS / LISTA DE ESPERA
-        ========================================== */}
-        {activeTab === 'leads' && (() => {
-          const filteredLeads = leads.filter((l) => {
-            if (leadStatusFilter === 'Todos') return true;
-            const normalized = l.status === 'Nuevo' ? 'Por contactar / Nuevo' : l.status;
-            return normalized === leadStatusFilter;
-          });
-
-          return (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-extrabold text-sm text-[#0f172a]">
-                    Interesados / Lista de Seguimiento y Espera
-                  </h2>
-                  <p className="text-[11px] text-slate-500">
-                    {isDirector
-                      ? 'Vista de lectura con la información registrada por Margaret y Judith.'
-                      : 'Registra evaluaciones, cupos en espera y próximo seguimiento sin perder contactos.'}
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">
-                  {filteredLeads.length} {filteredLeads.length === 1 ? 'registro' : 'registros'}
-                </span>
-              </div>
-
-              {!isDirector && (
-                <form onSubmit={handleAddLead} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nombre completo"
-                      value={newLeadForm.name}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Teléfono"
-                      value={newLeadForm.phone}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
-                    <select
-                      value={newLeadForm.campus}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, campus: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    >
-                      {CAMPUSES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={newLeadForm.status}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, status: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
-                    >
-                      {LEAD_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nivel / Edad / Disciplina"
-                      value={newLeadForm.interest}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, interest: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Días y horarios que busca"
-                      value={newLeadForm.preferredSchedule}
-                      onChange={(e) =>
-                        setNewLeadForm({ ...newLeadForm, preferredSchedule: e.target.value })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="date"
-                      title="Fecha de próximo seguimiento"
-                      value={newLeadForm.nextFollowUpDate}
-                      onChange={(e) =>
-                        setNewLeadForm({ ...newLeadForm, nextFollowUpDate: e.target.value })
-                      }
-                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold cursor-pointer"
-                    >
-                      + Agregar Interesado
-                    </button>
-                  </div>
-
-                  <input
-                    type="text"
-                    placeholder="Notas rápidas de seguimiento (ej: evaluación del entrenador, disponibilidad deseada...)"
-                    value={newLeadForm.notes}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, notes: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
-                  />
-                </form>
-              )}
-
-              {!isCoordinator && (
-                <>
-                  {/* Filtros rápidos por estado */}
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {['Todos', ...LEAD_STATUSES].map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setLeadStatusFilter(st)}
-                        className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
-                          leadStatusFilter === st
-                            ? 'bg-[#0f172a] text-[#fbbf24]'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="space-y-2.5 text-xs">
-                    {filteredLeads.length === 0 ? (
-                      <div className="text-center py-6 text-slate-500">
-                        No hay interesados en este estado.
-                      </div>
-                    ) : (
-                      filteredLeads.map((l) => {
-                        const displayStatus =
-                          l.status === 'Nuevo' ? 'Por contactar / Nuevo' : l.status;
-                        return (
-                          <div
-                            key={l.id}
-                            className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div>
-                                <div className="font-black text-sm text-[#0f172a]">{l.name}</div>
-                                <div className="text-[11px] text-slate-600">
-                                  {l.phone || 'Sin teléfono'} • {l.campus} •{' '}
-                                  {l.interest || 'Sin disciplina'}
-                                </div>
-                                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 mt-0.5">
-                                  {l.preferredSchedule && (
-                                    <span>
-                                      <strong>Horario:</strong> {l.preferredSchedule}
-                                    </span>
-                                  )}
-                                  {l.nextFollowUpDate && (
-                                    <span>
-                                      <strong>Próx. seguimiento:</strong> {l.nextFollowUpDate}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`px-2.5 py-1 rounded-lg font-bold text-[10px] ${getLeadStatusBadgeClass(
-                                    displayStatus
-                                  )}`}
-                                >
-                                  {displayStatus}
-                                </span>
-                                {!isDirector && (
-                                  <>
-                                    <select
-                                      value={displayStatus}
-                                      onChange={(e) =>
-                                        handleUpdateLeadStatus(l.id, e.target.value)
-                                      }
-                                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold"
-                                    >
-                                      {LEAD_STATUSES.map((st) => (
-                                        <option key={st} value={st}>
-                                          {st}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    {canManageStudents &&
-                                      displayStatus !== 'Inscrito / Convertido' && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleConvertLeadToStudent(l)}
-                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
-                                        >
-                                          Pasar a Tenistas
-                                        </button>
-                                      )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-
-                            {isDirector ? (
-                              l.notes && (
-                                <div className="p-2 rounded-xl border border-slate-200 bg-white text-[11px] text-slate-600">
-                                  {l.notes}
-                                </div>
-                              )
-                            ) : (
-                              <input
-                                type="text"
-                                value={l.notes || ''}
-                                onChange={(e) => handleUpdateLeadNotes(l.id, e.target.value)}
-                                placeholder="Notas rápidas de seguimiento..."
-                                className="w-full p-2 rounded-xl border border-slate-200 bg-white text-[11px]"
-                              />
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </>
-              )}
-              {isCoordinator && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
-                  Al guardar un interesado, se agregará automáticamente a la lista de Judith y le llegará una notificación.
-                </div>
-              )}
-            </div>
-          );
-        })()}
 
         {/* ==========================================
             PESTAÑA: ASISTENCIA STAFF
@@ -3533,6 +2406,331 @@ function AcademiaGMCApp() {
             )}
           </div>
         )}
+
+        {/* ==========================================
+            PESTAÑA: REPORTES DE PAGOS (Margaret -> Judith)
+        ========================================== */}
+        {activeTab === 'payments' && (isCoordinator || isOwnerOrAdmin) && (() => {
+          const filteredReports = paymentReports.filter((r) => {
+            if (paymentReportFilter === 'Todos') return true;
+            return r.status === paymentReportFilter;
+          });
+          return (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-extrabold text-sm text-[#0f172a]">
+                    Reportes de Pagos (Oficina / Comprobantes)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Registra pagos por Pago Móvil, Punto de Venta o Efectivo en divisas con foto del billete o comprobante.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  {['Todos', 'Por verificar', 'Verificado', 'Con observación'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setPaymentReportFilter(st)}
+                      className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                        paymentReportFilter === st
+                          ? 'bg-[#0f172a] text-[#fbbf24]'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(isCoordinator || isOwnerOrAdmin) && (
+                <form
+                  onSubmit={handleAddPaymentReport}
+                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs"
+                >
+                  <div className="font-black text-sm text-[#0f172a]">
+                    Nuevo Reporte de Pago
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={newPaymentReportForm.payerType}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          payerType: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                    >
+                      <option value="student">Tenista / Atleta registrado</option>
+                      <option value="other">Otro cliente (Pago esporádico)</option>
+                    </select>
+
+                    {newPaymentReportForm.payerType === 'student' ? (
+                      <select
+                        value={newPaymentReportForm.studentId}
+                        onChange={(e) =>
+                          setNewPaymentReportForm({
+                            ...newPaymentReportForm,
+                            studentId: e.target.value
+                          })
+                        }
+                        className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                      >
+                        <option value="">Selecciona tenista...</option>
+                        {students.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Nombre de quien pagó"
+                        value={newPaymentReportForm.payerName}
+                        onChange={(e) =>
+                          setNewPaymentReportForm({
+                            ...newPaymentReportForm,
+                            payerName: e.target.value
+                          })
+                        }
+                        className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    )}
+
+                    <select
+                      value={newPaymentReportForm.concept}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          concept: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                    >
+                      <option value="Mensualidad">Mensualidad</option>
+                      <option value="Consumo de tienda">Consumo de tienda</option>
+                      <option value="Otro / Pago esporádico">Otro / Pago esporádico</option>
+                    </select>
+                  </div>
+
+                  {newPaymentReportForm.concept === 'Otro / Pago esporádico' && (
+                    <input
+                      type="text"
+                      placeholder="Motivo del pago esporádico (ej: Clase de prueba, encordado, torneo...)"
+                      value={newPaymentReportForm.conceptNote}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          conceptNote: e.target.value
+                        })
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <select
+                      value={newPaymentReportForm.method}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          method: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                    >
+                      <option value="Pago móvil">Pago móvil</option>
+                      <option value="Punto de venta">Punto de venta</option>
+                      <option value="Efectivo (divisas)">Efectivo (divisas)</option>
+                    </select>
+                    <select
+                      value={newPaymentReportForm.currency}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          currency: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                    >
+                      <option value="$">USD ($)</option>
+                      <option value="€">EUR (€)</option>
+                      <option value="Bs.">Bolívares (Bs.)</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Monto"
+                      value={newPaymentReportForm.amount}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          amount: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Referencia / Serial billete"
+                      value={newPaymentReportForm.reference}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          reference: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <input
+                      type="text"
+                      placeholder="Nota opcional (ej: Recibido en sobre, billete de $20...)"
+                      value={newPaymentReportForm.note}
+                      onChange={(e) =>
+                        setNewPaymentReportForm({
+                          ...newPaymentReportForm,
+                          note: e.target.value
+                        })
+                      }
+                      className="p-2.5 rounded-xl border border-slate-300 bg-white"
+                    />
+                    <label className="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-400 bg-white hover:bg-slate-100 cursor-pointer font-bold text-[#0f172a]">
+                      <Plus className="w-4 h-4 text-amber-600" />
+                      <span>
+                        {newPaymentReportForm.photoDataUrl
+                          ? 'Foto adjunta ✓ (Toca para cambiar)'
+                          : 'Tomar foto (Billete / Comprobante)'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handlePaymentPhotoChange}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {newPaymentReportForm.photoDataUrl && (
+                    <div className="flex items-center gap-3 p-2 rounded-xl bg-white border border-slate-200">
+                      <img
+                        src={newPaymentReportForm.photoDataUrl}
+                        alt="Vista previa comprobante"
+                        className="w-16 h-16 object-cover rounded-lg border"
+                      />
+                      <div className="text-[11px] text-slate-600 flex-1">
+                        Comprobante listo para enviar a Judith (comprimido automáticamente).
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewPaymentReportForm((prev) => ({ ...prev, photoDataUrl: '' }))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-[#0f172a] text-[#fbbf24] font-extrabold text-sm cursor-pointer"
+                  >
+                    Enviar Reporte de Pago a Judith
+                  </button>
+                </form>
+              )}
+
+              <div className="space-y-2.5 text-xs">
+                {filteredReports.length === 0 ? (
+                  <div className="text-center py-6 text-slate-500">
+                    No hay reportes de pago en este estado.
+                  </div>
+                ) : (
+                  filteredReports.map((r) => (
+                    <div
+                      key={r.id}
+                      className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-black text-sm text-[#0f172a]">
+                            {r.payerName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#0f172a] text-[#fbbf24] text-[10px] font-bold">
+                            {r.concept}
+                            {r.conceptNote ? `: ${r.conceptNote}` : ''}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                              r.status === 'Verificado'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : r.status === 'Con observación'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          <strong>{r.currency}{Number(r.amount).toFixed(2)}</strong> • {r.method}
+                          {r.reference ? ` • Ref: ${r.reference}` : ''}
+                        </div>
+                        {r.note && (
+                          <div className="text-[11px] text-slate-500">Nota: {r.note}</div>
+                        )}
+                        <div className="text-[10px] text-slate-400">
+                          Reportado por {r.reportedBy} el {r.reportedAt}
+                          {r.verifiedBy ? ` • Revisado por ${r.verifiedBy} (${r.verifiedAt})` : ''}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {r.photoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewPhotoUrl(r.photoDataUrl)}
+                            className="px-3 py-1.5 rounded-xl bg-sky-100 text-sky-900 font-bold cursor-pointer"
+                          >
+                            Ver Foto
+                          </button>
+                        )}
+                        {isOwnerOrAdmin && r.status !== 'Verificado' && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdatePaymentReportStatus(r.id, 'Verificado')}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            Verificar / Aprobar
+                          </button>
+                        )}
+                        {isOwnerOrAdmin && r.status === 'Por verificar' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdatePaymentReportStatus(r.id, 'Con observación')
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold cursor-pointer"
+                          >
+                            Observación
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </main>
 
       {/* ==========================================
@@ -4575,6 +3773,36 @@ function AcademiaGMCApp() {
                 Guardar Credenciales
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {previewPhotoUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewPhotoUrl(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-black text-sm text-[#0f172a]">
+                Foto de Comprobante / Billete
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPreviewPhotoUrl(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <img
+              src={previewPhotoUrl}
+              alt="Comprobante de pago"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-slate-200"
+            />
           </div>
         </div>
       )}
