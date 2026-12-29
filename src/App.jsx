@@ -276,51 +276,32 @@ const getSlotAttendanceStyle = (typeId = 'regular') => {
 const INITIAL_STAFF_ATTENDANCE = [];
 
 // Configuración de la aplicación y servicios en la nube
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'academia-de-tenis-gmc';
+
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBUAddr3yeznAtjxhaxWvYodp28i_9b1oo',
+  authDomain: 'academia-de-tenis-gmc.firebaseapp.com',
+  projectId: 'academia-de-tenis-gmc',
+  storageBucket: 'academia-de-tenis-gmc.firebasestorage.app',
+  messagingSenderId: '127426720701',
+  appId: '1:127426720701:web:fbd1632f6a7c92e81ed8d4',
+  measurementId: 'G-2ZWTMQ0GB0'
+};
 
 function initCloudServices() {
   try {
     const rawConfig =
       typeof __firebase_config !== 'undefined' ? __firebase_config : null;
-    let env = {};
-    try {
-      if (typeof window !== 'undefined' && window.__ENV__) {
-        env = window.__ENV__;
-      } else if (typeof process !== 'undefined' && process.env) {
-        env = process.env;
-      }
-    } catch {
-      env = {};
-    }
-    // Soporte adicional seguro para entornos Vite (Vercel / Netlify / local)
-    try {
-      const viteEnv = new Function(
-        'return typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : null;'
-      )();
-      if (viteEnv && viteEnv.VITE_FIREBASE_API_KEY) {
-        env = { ...env, ...viteEnv };
-      }
-    } catch {
-      // Si el entorno no soporta import.meta, se ignora sin romper la app
-    }
     const config = rawConfig
       ? typeof rawConfig === 'string'
         ? JSON.parse(rawConfig)
         : rawConfig
-      : env.VITE_FIREBASE_API_KEY
-      ? {
-          apiKey: env.VITE_FIREBASE_API_KEY,
-          authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-          projectId: env.VITE_FIREBASE_PROJECT_ID,
-          storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-          messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-          appId: env.VITE_FIREBASE_APP_ID
-        }
-      : null;
+      : DEFAULT_FIREBASE_CONFIG;
     if (!config || !config.apiKey) return null;
     const app = getApps().length ? getApps()[0] : initializeApp(config);
     return { auth: getAuth(app), db: getFirestore(app) };
-  } catch {
+  } catch (err) {
+    console.error('Error al inicializar Firebase:', err);
     return null;
   }
 }
