@@ -5,17 +5,19 @@
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
-  "orientation": "any",
+  "orientation": "portrait",
   "icons": [
     {
-      "src": "https://drive.google.com/thumbnail?id=1q1uPBXqyRYvMPDw1oqGwKdjRzDHkMrfl&sz=w192",
+      "src": "/Logo.jpeg",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     },
     {
-      "src": "https://drive.google.com/thumbnail?id=1q1uPBXqyRYvMPDw1oqGwKdjRzDHkMrfl&sz=w512",
+      "src": "/Logo.jpeg",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     }
   ]
 }
