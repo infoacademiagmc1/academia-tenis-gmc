@@ -375,6 +375,7 @@ function AcademiaGMCApp() {
   const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
   const [studentDetailTab, setStudentDetailTab] = useState('ficha');
   const [includeStoreBreakdown, setIncludeStoreBreakdown] = useState(false);
+  const [receiptData, setReceiptData] = useState(null);
   const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
   const [secondPlanForm, setSecondPlanForm] = useState({
     type: 'GYM GMC',
@@ -1013,6 +1014,94 @@ function AcademiaGMCApp() {
     );
     setStoreOrders(nextOrders);
     syncToCloud({ storeOrders: nextOrders });
+  };
+  // Construye los datos del recibo oficial GMC (Mensualidad y/o Tienda)
+  const handleBuildReceiptData = (student, includeFamily = false) => {
+    const targetMembers = includeFamily
+      ? [
+          student,
+          ...students.filter(
+            (st) =>
+              st.dependencyType === 'Dependiente' &&
+              st.tutorName &&
+              normalizePersonName(st.tutorName) === normalizePersonName(student.name)
+          )
+        ]
+      : [student];
+    const memberIds = targetMembers.map((m) => m.id);
+    const paidOrders = storeOrders.filter(
+      (o) => memberIds.includes(o.studentId) && o.paid
+    );
+    const paidTuitionMembers = targetMembers.filter((m) => m.tuitionPaid);
+    const pendingTuitionEur = targetMembers.reduce(
+      (acc, m) => acc + (m.tuitionPaid ? 0 : getStudentTotalTuitionEur(m)),
+      0
+    );
+    const pendingStoreUsd = storeOrders
+      .filter((o) => memberIds.includes(o.studentId) && !o.paid)
+      .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
+    const paidTuitionEur = paidTuitionMembers.reduce(
+      (acc, m) => acc + getStudentTotalTuitionEur(m),
+      0
+    );
+    const paidStoreUsd = paidOrders.reduce(
+      (acc, o) => acc + (parseFloat(o.totalUsd) || 0),
+      0
+    );
+    const totalPaidBs = paidTuitionEur * eurRate + paidStoreUsd * usdRate;
+    const totalPendingBs = pendingTuitionEur * eurRate + pendingStoreUsd * usdRate;
+    const now = new Date();
+    const code = `#GMC-${String(now.getTime()).slice(-4)}`;
+    return {
+      code,
+      date: now.toLocaleString('es-VE'),
+      studentName: student.name,
+      campus: student.campus || 'Sede Parque El Retiro',
+      targetPhone:
+        student.dependencyType === 'Dependiente' && student.tutorPhone
+          ? student.tutorPhone
+          : student.phone || '',
+      verifiedBy: currentSession?.name || 'Judith Cañizalez',
+      paidTuitionMembers,
+      paidOrders,
+      paidTuitionEur,
+      paidStoreUsd,
+      totalPaidBs,
+      pendingTuitionEur,
+      pendingStoreUsd,
+      totalPendingBs,
+      isFamily: includeFamily
+    };
+  };
+
+  const handleSendReceiptWhatsApp = (receipt) => {
+    const tuitionLines = receipt.paidTuitionMembers.map(
+      (m) =>
+        `  • Mensualidad ${m.name} (${m.planType || 'Grupo de 4'}): €${getStudentTotalTuitionEur(m).toFixed(2)}`
+    );
+    const storeLines = receipt.paidOrders.map(
+      (o) => `  • ${o.qty}x ${o.productName}: $${(parseFloat(o.totalUsd) || 0).toFixed(2)}`
+    );
+    const details = [...tuitionLines, ...storeLines];
+    const msg = [
+      `*COMPROBANTE DE PAGO — ACADEMIA DE TENIS GMC* 🎾`,
+      `Recibo: ${receipt.code}`,
+      `Alumno / Titular: ${receipt.studentName}`,
+      `Sede: ${receipt.campus}`,
+      `Fecha: ${receipt.date}`,
+      details.length > 0 ? `\n*Conceptos pagados:*\n${details.join('\n')}` : `\n*Sin pagos registrados aún.*`,
+      `\nTotal Pagado: Bs. ${receipt.totalPaidBs.toFixed(2)}`,
+      `Saldo Pendiente: Bs. ${receipt.totalPendingBs.toFixed(2)} (${receipt.totalPendingBs <= 0 ? 'Al día ✅' : 'Pendiente'})`,
+      `Verificado por: ${receipt.verifiedBy}`,
+      ``,
+      `¡Gracias por ser parte de la Academia de Tenis GMC!`
+    ].join('\n');
+
+    const digits = (receipt.targetPhone || '').replace(/\D/g, '');
+    const url = digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleCloseStudentOpenTab = (studentId) => {
@@ -4145,6 +4234,29 @@ function AcademiaGMCApp() {
                     >
                       Enviar por WhatsApp
                     </button>
+                    {/* Comprobante Oficial GMC (Opción 2: WhatsApp + Modal PDF/Imprimible) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const data = handleBuildReceiptData(current, false);
+                          handleSendReceiptWhatsApp(data);
+                        }}
+                        className="py-2 rounded-xl bg-[#fbbf24] hover:bg-amber-300 text-[#0f172a] font-extrabold text-[11px] cursor-pointer"
+                      >
+                        Enviar Recibo WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const data = handleBuildReceiptData(current, false);
+                          setReceiptData(data);
+                        }}
+                        className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-[#fbbf24]/50 text-[#fbbf24] font-extrabold text-[11px] cursor-pointer"
+                      >
+                        Ver / Descargar Recibo PDF
+                      </button>
+                    </div>
                   </div>
 
                   {dependents.length > 0 && (() => {
@@ -4578,7 +4690,178 @@ function AcademiaGMCApp() {
           </div>
         </div>
       )}
+{/* ==========================================
+          MODAL: RECIBO DIGITAL / PDF IMPRIMIBLE GMC
+      ========================================== */}
+      {receiptData && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4 print:bg-white print:p-0">
+          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto print:shadow-none print:border-none print:rounded-none">
+            {/* Encabezado oficial GMC */}
+            <div className="bg-[#0f172a] text-white p-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-[#fbbf24] text-[#0f172a] font-black flex items-center justify-center text-sm shadow">
+                  GMC
+                </div>
+                <div>
+                  <h3 className="font-black text-base leading-tight text-white">
+                    Academia de Tenis GMC
+                  </h3>
+                  <p className="text-[11px] text-[#fbbf24] font-bold tracking-wide uppercase">
+                    Comprobante Oficial de Pago
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptData(null)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer print:hidden"
+                aria-label="Cerrar recibo"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
+            <div className="p-6 space-y-5">
+              {/* Número de recibo y estado */}
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-slate-300">
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    N.º de Recibo
+                  </div>
+                  <div className="font-black text-sm text-[#0f172a]">
+                    {receiptData.code}
+                  </div>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-full text-[11px] font-extrabold ${
+                    receiptData.totalPendingBs <= 0
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      : 'bg-amber-100 text-amber-800 border border-amber-200'
+                  }`}
+                >
+                  {receiptData.totalPendingBs <= 0 ? '✅ Al día' : 'Abono / Parcial'}
+                </span>
+              </div>
+
+              {/* Datos del alumno */}
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                <div className="col-span-2">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">
+                    Alumno / Titular
+                  </div>
+                  <div className="font-black text-sm text-[#0f172a]">
+                    {receiptData.studentName}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">Sede</div>
+                  <div className="font-bold text-slate-700">{receiptData.campus}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">Fecha</div>
+                  <div className="font-bold text-slate-700">{receiptData.date}</div>
+                </div>
+              </div>
+
+              {/* Desglose */}
+              <div className="space-y-2 text-xs">
+                <div className="text-[11px] font-black text-[#0f172a] uppercase tracking-wide">
+                  Conceptos Pagados
+                </div>
+                <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                  {receiptData.paidTuitionMembers.length === 0 &&
+                  receiptData.paidOrders.length === 0 ? (
+                    <div className="p-4 text-center text-slate-500">
+                      Aún no hay pagos confirmados registrados.
+                    </div>
+                  ) : (
+                    <>
+                      {receiptData.paidTuitionMembers.map((m) => (
+                        <div
+                          key={`t-${m.id}`}
+                          className="p-3 flex items-center justify-between gap-2 bg-white"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0f172a]">
+                              Mensualidad — {m.name}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {m.planType || 'Grupo de 4'} • {m.daysPerWeek || 2} días/sem
+                            </div>
+                          </div>
+                          <div className="font-black text-[#0f172a] shrink-0">
+                            €{getStudentTotalTuitionEur(m).toFixed(2)}
+                          </div>
+                        </div>
+                      ))}
+                      {receiptData.paidOrders.map((o) => (
+                        <div
+                          key={`o-${o.id}`}
+                          className="p-3 flex items-center justify-between gap-2 bg-white"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0f172a]">
+                              {o.qty}x {o.productName}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              Tienda • {o.date}
+                            </div>
+                          </div>
+                          <div className="font-black text-[#0f172a] shrink-0">
+                            ${(parseFloat(o.totalUsd) || 0).toFixed(2)}
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Totales */}
+              <div className="p-4 rounded-2xl bg-[#0f172a] text-white space-y-1.5 text-xs">
+                <div className="flex justify-between items-center font-black text-sm text-[#fbbf24]">
+                  <span>Total Pagado (Bs.):</span>
+                  <span>Bs. {receiptData.totalPaidBs.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-300 text-[11px]">
+                  <span>Saldo Pendiente (Bs.):</span>
+                  <span>
+                    Bs. {receiptData.totalPendingBs.toFixed(2)}{' '}
+                    {receiptData.totalPendingBs <= 0 ? '✅' : ''}
+                  </span>
+                </div>
+              </div>
+
+              {/* Firma / Verificación */}
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+                <div>
+                  Verificado por:{' '}
+                  <strong className="text-[#0f172a]">{receiptData.verifiedBy}</strong>
+                </div>
+                <div className="font-semibold text-[#0f172a]">¡Gracias!</div>
+              </div>
+
+              {/* Botones (ocultos al imprimir/PDF) */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => handleSendReceiptWhatsApp(receiptData)}
+                  className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs cursor-pointer"
+                >
+                  Enviar por WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="py-3 rounded-xl bg-[#fbbf24] hover:bg-amber-300 text-[#0f172a] font-extrabold text-xs cursor-pointer"
+                >
+                  Guardar PDF / Imprimir
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Botón flotante y panel de Cuentas Abiertas (Perfil Coordinadora / Margaret) */}
       {isCoordinator && (
         <>
