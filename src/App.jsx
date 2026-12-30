@@ -4801,7 +4801,7 @@ function AcademiaGMCApp() {
                     </button>
                     )}
                     {/* Comprobante Oficial GMC para Cuenta Familiar */}
-{(typeof familyMembers !== 'undefined' && familyMembers && familyMembers.length > 1) && (
+{((typeof familyMembers !== 'undefined' && familyMembers && familyMembers.length > 1) || (typeof dependents !== 'undefined' && dependents && dependents.length > 0)) && (
   <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
     <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
       <span>Abono / Pago familiar</span>
