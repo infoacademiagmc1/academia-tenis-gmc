@@ -4885,7 +4885,9 @@ function AcademiaGMCApp() {
                       </div>
                     )}
                     {/* Comprobante Oficial GMC (Opción 2: WhatsApp + Modal PDF/Imprimible) */}
+                    {!(dependents && dependents.length > 0) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      
                       <button
                         type="button"
                         onClick={() => {
@@ -4897,6 +4899,7 @@ function AcademiaGMCApp() {
                         Enviar Recibo de pago
                       </button>
                     </div>
+  )}
                   </div>
 
                   {dependents.length > 0 && (() => {
