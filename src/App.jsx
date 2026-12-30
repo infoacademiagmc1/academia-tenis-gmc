@@ -4673,21 +4673,11 @@ function AcademiaGMCApp() {
                         type="button"
                         onClick={() => {
                           const data = handleBuildReceiptData(current, false);
-                          handleSendReceiptWhatsApp(data);
+                          setReceiptData(data);
                         }}
                         className="py-2 rounded-xl bg-[#fbbf24] hover:bg-amber-300 text-[#0f172a] font-extrabold text-[11px] cursor-pointer"
                       >
-                        Enviar Recibo WhatsApp
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const data = handleBuildReceiptData(current, false);
-                          setReceiptData(data);
-                        }}
-                        className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-[#fbbf24]/50 text-[#fbbf24] font-extrabold text-[11px] cursor-pointer"
-                      >
-                        Ver / Descargar Recibo PDF
+                        Enviar Recibo de pago
                       </button>
                     </div>
                   </div>
