@@ -1063,6 +1063,34 @@ function AcademiaGMCApp() {
     );
     setStoreOrders(nextOrders);
     syncToCloud({ storeOrders: nextOrders });
+  };// Guarda o actualiza el nombre del grupo para un horario (Sede + Día + Hora)
+  const handleUpdateSlotGroupName = (campus, day, hour, groupName) => {
+    const idx = schedules.findIndex(
+      (sc) => sc.campus === campus && sc.day === day && sc.hour === hour
+    );
+
+    let nextSchedules;
+    if (idx >= 0) {
+      nextSchedules = schedules.map((sc, i) =>
+        i === idx ? { ...sc, groupName } : sc
+      );
+    } else {
+      nextSchedules = [
+        ...schedules,
+        {
+          id: `${campus}-${day}-${hour}-${Date.now()}`,
+          campus,
+          day,
+          hour,
+          studentIds: [],
+          studentMeta: {},
+          groupName
+        }
+      ];
+    }
+
+    setSchedules(nextSchedules);
+    syncToCloud({ schedules: nextSchedules });
   };
   // Calcula el saldo pendiente de mensualidad restando los abonos registrados
   const getStudentPendingTuitionEur = (st) => {
@@ -2847,7 +2875,42 @@ function AcademiaGMCApp() {
                           <td
                             key={day}
                             className="p-1.5 border border-slate-200 align-top min-w-[115px] bg-white"
-                          >
+                          >{(slotStudentIds.length > 0 || canManageSchedules) && (
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      {slot?.groupName ? (
+                        <span
+                          onClick={(e) => {
+                            if (!canManageSchedules) return;
+                            e.stopPropagation();
+                            const nextName = window.prompt('Nombre del grupo para este horario:', slot.groupName);
+                            if (nextName !== null && typeof handleUpdateSlotGroupName === 'function') {
+                              handleUpdateSlotGroupName(scheduleCampusFilter, day, hour, nextName.trim());
+                            }
+                          }}
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded bg-[#0f172a] text-[#fbbf24] truncate ${
+                            canManageSchedules ? 'cursor-pointer hover:bg-slate-800' : ''
+                          }`}
+                          title={canManageSchedules ? 'Clic para editar grupo' : slot.groupName}
+                        >
+                          {slot.groupName}
+                        </span>
+                      ) : canManageSchedules ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const nextName = window.prompt('Nombre del grupo para este horario (ej. Grupo de 4 - Adultos):', '');
+                            if (nextName !== null && typeof handleUpdateSlotGroupName === 'function') {
+                              handleUpdateSlotGroupName(scheduleCampusFilter, day, hour, nextName.trim());
+                            }
+                          }}
+                          className="text-[9px] font-bold text-slate-400 hover:text-[#0f172a] underline cursor-pointer"
+                        >
+                          + Grupo
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
                             <div className="space-y-1">
                               {slotStudentIds.map((sid) => {
                                 const st = students.find((s) => s.id === sid);
