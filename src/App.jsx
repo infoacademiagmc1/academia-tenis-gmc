@@ -2446,6 +2446,8 @@ function AcademiaGMCApp() {
             </div>
           )}
         </div>
+            {!campusSummaryFilter.campus && (
+          <>
             {/* Filtro rápido por estado de pago */}
             <div className="flex flex-wrap items-center gap-2">
               {!isCoordinator && !isDirector &&
@@ -2706,6 +2708,8 @@ function AcademiaGMCApp() {
                 })}
               </div>
             )}
+            </>
+        )}
           </div>
         )}
 
