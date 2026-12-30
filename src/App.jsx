@@ -5599,11 +5599,207 @@ function AcademiaGMCApp() {
     </div>
   );
 }
+function UserTaskButton({ user, tasks = [], onOpen }) {
+  const pendingCount = tasks.filter(
+    (t) => t.assignedTo === user.id && t.status !== 'done'
+  ).length;
 
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(user.id)}
+      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
+    >
+      <span>Tareas</span>
+      <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">
+        {pendingCount}
+      </span>
+    </button>
+  );
+}
+
+function TeamTasksModal({
+  isOpen,
+  onClose,
+  activeUserId,
+  currentUser,
+  teamUsers = [],
+  tasks = [],
+  onCreateTask,
+  onToggleTask,
+  onDeleteTask,
+}) {
+  const [title, setTitle] = useState('');
+  const [assignedTo, setAssignedTo] = useState(activeUserId || currentUser?.id || '');
+  const [dueDate, setDueDate] = useState('');
+  const [filter, setFilter] = useState('pending');
+
+  useEffect(() => {
+    if (activeUserId) setAssignedTo(activeUserId);
+  }, [activeUserId]);
+
+  if (!isOpen) return null;
+
+  const targetUser = teamUsers.find((u) => u.id === activeUserId);
+  const userNameMap = Object.fromEntries(teamUsers.map((u) => [u.id, u.name]));
+  const visibleTasks = tasks
+    .filter((t) => t.assignedTo === activeUserId)
+    .filter((t) =>
+      filter === 'pending' ? t.status !== 'done' : filter === 'done' ? t.status === 'done' : true
+    );
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!title.trim() || !assignedTo) return;
+    onCreateTask({
+      id: `task_${Date.now()}`,
+      title: title.trim(),
+      assignedTo,
+      createdBy: currentUser?.id || 'equipo',
+      dueDate: dueDate || null,
+      status: 'pending',
+      createdAt: Date.now(),
+    });
+    setTitle('');
+    setDueDate('');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-white text-slate-900 shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 bg-[#0f172a] text-white">
+          <h3 className="font-bold text-base">Tareas de {targetUser?.name || 'Usuario'}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 border-b border-slate-200 space-y-2">
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Escribe la tarea..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              {teamUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-sm cursor-pointer"
+          >
+            Agregar tarea
+          </button>
+        </form>
+
+        <div className="px-4 pt-3 flex gap-2 text-xs">
+          {['pending', 'done', 'all'].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${
+                filter === tab ? 'bg-[#0f172a] text-white' : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              {tab === 'pending' ? 'Pendientes' : tab === 'done' ? 'Hechas' : 'Todas'}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-4 max-h-72 overflow-y-auto space-y-2">
+          {visibleTasks.map((task) => (
+            <div
+              key={task.id}
+              className="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-200"
+            >
+              <label className="flex items-start gap-2 cursor-pointer flex-1">
+                <input
+                  type="checkbox"
+                  checked={task.status === 'done'}
+                  onChange={() => onToggleTask(task.id)}
+                  className="mt-1"
+                />
+                <div>
+                  <p className={`text-sm ${task.status === 'done' ? 'line-through text-slate-400' : ''}`}>
+                    {task.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    De: {userNameMap[task.createdBy] || task.createdBy}
+                    {task.dueDate ? ` · Vence: ${task.dueDate}` : ''}
+                  </p>
+                </div>
+              </label>
+              <button
+                type="button"
+                onClick={() => onDeleteTask(task.id)}
+                className="text-xs text-rose-600 cursor-pointer"
+              >
+                Borrar
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 export default function App() {
+  const [teamTasks, setTeamTasks] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('gmc_team_tasks_v1') || '[]'); }
+    catch { return []; }
+  });
+  const [taskModalUserId, setTaskModalUserId] = useState(null);
+  const saveTasks = (next) => {
+    setTeamTasks(next);
+    localStorage.setItem('gmc_team_tasks_v1', JSON.stringify(next));
+  };
+  const handleCreateTask = (task) => saveTasks([task, ...teamTasks]);
+  const handleToggleTask = (id) =>
+    saveTasks(teamTasks.map((t) => (t.id === id ? { ...t, status: t.status === 'done' ? 'pending' : 'done' } : t)));
+  const handleDeleteTask = (id) => saveTasks(teamTasks.filter((t) => t.id !== id));
   return (
     <ErrorBoundary>
       <AcademiaGMCApp />
-    </ErrorBoundary>
+      <TeamTasksModal
+        isOpen={Boolean(taskModalUserId)}
+        onClose={() => setTaskModalUserId(null)}
+        activeUserId={taskModalUserId}
+        currentUser={{ id: 'judith', name: 'Judith' }}
+        teamUsers={[
+          { id: 'judith', name: 'Judith' },
+          { id: 'admin', name: 'Administración' },
+          { id: 'coach', name: 'Coach / Entrenador' },
+        ]}
+        tasks={teamTasks}
+        onCreateTask={handleCreateTask}
+        onToggleTask={handleToggleTask}
+        onDeleteTask={handleDeleteTask}
+      />
+      </ErrorBoundary> Imagen
+    ); Imagen
+  } Imagen
+    
   );
 }
