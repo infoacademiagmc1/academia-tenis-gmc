@@ -4771,6 +4771,19 @@ function AcademiaGMCApp() {
                     >
                       Enviar estado de cuenta
                     </button>
+                    {/* Comprobante Oficial GMC para Cuenta Familiar */}
+                    {familyMembers && familyMembers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const data = handleBuildReceiptData(current, true);
+                          setReceiptData(data);
+                        }}
+                        className="w-full mt-1.5 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-[#0f172a] border border-amber-300 font-extrabold text-sm cursor-pointer"
+                      >
+                        Enviar recibo de pago (Cuenta familiar)
+                      </button>
+                    )}
                     {/* Bloque chiquito para registrar un abono parcial a la mensualidad */}
                     {!current.tuitionPaid && (
                       <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
