@@ -4730,6 +4730,7 @@ function AcademiaGMCApp() {
 
               {studentDetailTab === 'mensualidad' && (
                 <div className="space-y-3 text-xs">
+                  {!(dependents && dependents.length > 0) && (
                   <div className="p-4 rounded-2xl bg-[#0f172a] text-white space-y-2">
                     <div className="text-[11px] font-bold text-[#fbbf24] uppercase">
                       Total General a Pagar (Individual)
@@ -4798,6 +4799,7 @@ function AcademiaGMCApp() {
                     >
                       Enviar estado de cuenta
                     </button>
+                    )}
                     {/* Comprobante Oficial GMC para Cuenta Familiar */}
 {(typeof familyMembers !== 'undefined' && familyMembers && familyMembers.length > 1) && (
   <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
