@@ -4813,7 +4813,7 @@ function AcademiaGMCApp() {
                       Enviar estado de cuenta
                     </button>
                     {/* Comprobante Oficial GMC para Cuenta Familiar */}
-{familyMembers && familyMembers.length > 1 && (
+{(typeof familyMembers !== 'undefined' && familyMembers && familyMembers.length > 1) && (
   <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
     <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
       <span>Abono / Pago familiar</span>
@@ -4869,7 +4869,8 @@ function AcademiaGMCApp() {
     </button>
   </div>
 )}
-                    {!current.tuitionPaid && (!familyMembers || familyMembers.length <= 1) && (
+                    {!current.tuitionPaid && (typeof familyMembers === 'undefined' || !familyMembers || familyMembers.length <= 1) && (
+
                       <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
                           <span>Abonado: €{(parseFloat(current.tuitionPaidAmountEur) || 0).toFixed(2)}</span>
