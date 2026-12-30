@@ -376,7 +376,7 @@ function AcademiaGMCApp() {
   const [studentDetailTab, setStudentDetailTab] = useState('ficha');
   const [includeStoreBreakdown, setIncludeStoreBreakdown] = useState(false);
   const [receiptData, setReceiptData] = useState(null);
-  const [campusSummaryFilter, setCampusSummaryFilter] = useState({ campus: null, status: null });
+  const [campusSummaryFilter, setCampusSummaryFilter] = useState({ campus: null, status: 'todos' });
   const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
   const [secondPlanForm, setSecondPlanForm] = useState({
     type: 'GYM GMC',
@@ -1008,35 +1008,43 @@ function AcademiaGMCApp() {
     setNewOrderForm({ studentId: '', productId: '', qty: 1, paid: false });
     showToast('Consumo registrado.');
   };
-// Resumen automático de Solventes vs. En mora por Sede
+// Resumen automático de Solventes, En mora, Solo Mensualidad y Solo Tienda por Sede
   const campusStatusSummary = useMemo(() => {
     const normalizeCampus = (c) => (c || 'Sede Parque El Retiro').toLowerCase();
     const isLaCasona = (c) => normalizeCampus(c).includes('casona');
 
-    const getPendingBsForStudent = (st) => {
-      const tuitionEur = st.tuitionPaid ? 0 : getStudentTotalTuitionEur(st);
-      const storeUsd = storeOrders
+    const enrichStudent = (st) => {
+      const pendingTuitionEur = st.tuitionPaid ? 0 : getStudentTotalTuitionEur(st);
+      const pendingStoreUsd = storeOrders
         .filter((o) => o.studentId === st.id && !o.paid)
         .reduce((acc, o) => acc + (parseFloat(o.totalUsd) || 0), 0);
-      return tuitionEur * eurRate + storeUsd * usdRate;
+      const pendingBs = pendingTuitionEur * eurRate + pendingStoreUsd * usdRate;
+      return { ...st, pendingTuitionEur, pendingStoreUsd, pendingBs };
     };
 
     const buildGroup = (list) => {
-      const solventes = [];
-      const enMora = [];
-      let totalMoraBs = 0;
+      const todos = list.map(enrichStudent);
+      const solventes = todos.filter((st) => st.pendingBs <= 0);
+      const enMora = todos
+        .filter((st) => st.pendingBs > 0)
+        .sort((a, b) => b.pendingBs - a.pendingBs);
+      const soloMensualidad = todos
+        .filter((st) => st.pendingTuitionEur > 0)
+        .sort((a, b) => b.pendingTuitionEur - a.pendingTuitionEur);
+      const soloTienda = todos
+        .filter((st) => st.pendingStoreUsd > 0)
+        .sort((a, b) => b.pendingStoreUsd - a.pendingStoreUsd);
+      const totalMoraBs = enMora.reduce((acc, st) => acc + st.pendingBs, 0);
 
-      list.forEach((st) => {
-        const pendingBs = getPendingBsForStudent(st);
-        if (pendingBs <= 0) {
-          solventes.push({ ...st, pendingBs: 0 });
-        } else {
-          enMora.push({ ...st, pendingBs });
-          totalMoraBs += pendingBs;
-        }
-      });
-
-      return { solventes, enMora, total: list.length, totalMoraBs };
+      return {
+        todos,
+        solventes,
+        enMora,
+        soloMensualidad,
+        soloTienda,
+        total: todos.length,
+        totalMoraBs
+      };
     };
 
     const retiroList = students.filter((st) => !isLaCasona(st.campus));
@@ -2175,7 +2183,269 @@ function AcademiaGMCApp() {
                 </button>
               )}
             </div>
+{/* Resumen y Filtros por Sede (Parque El Retiro / La Casona) */}
+        <div className="space-y-3 my-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-black text-base text-[#0f172a]">
+              Resumen y Filtros por Sede
+            </h3>
+            {campusSummaryFilter.campus && (
+              <button
+                type="button"
+                onClick={() => setCampusSummaryFilter({ campus: null, status: 'todos' })}
+                className="text-xs font-bold text-slate-500 hover:text-[#0f172a] underline cursor-pointer"
+              >
+                Limpiar filtro
+              </button>
+            )}
+          </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              { key: 'retiro', label: 'Sede Parque El Retiro', data: campusStatusSummary.retiro },
+              { key: 'casona', label: 'Sede La Casona', data: campusStatusSummary.casona }
+            ].map(({ key, label, data }) => {
+              const isActiveCampus = campusSummaryFilter.campus === key;
+              const isSelected = (status) =>
+                isActiveCampus && campusSummaryFilter.status === status;
+
+              return (
+                <div
+                  key={key}
+                  className={`bg-white rounded-3xl p-5 border-2 transition space-y-3 ${
+                    isActiveCampus
+                      ? 'border-[#0f172a] shadow-md'
+                      : 'border-slate-200 shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-black text-base text-[#0f172a]">{label}</h4>
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                      {data.total} Alumnos
+                    </span>
+                  </div>
+
+                  {/* Fila 1: Todos / Solventes / En mora */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCampusSummaryFilter({ campus: key, status: 'todos' })
+                      }
+                      className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                        isSelected('todos')
+                          ? 'bg-[#0f172a] text-white border-[#0f172a]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold opacity-80">Todos</div>
+                      <div className="text-lg font-black">{data.total}</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCampusSummaryFilter({ campus: key, status: 'solventes' })
+                      }
+                      className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                        isSelected('solventes')
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold opacity-90">Solventes ✅</div>
+                      <div className="text-lg font-black">{data.solventes.length}</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCampusSummaryFilter({ campus: key, status: 'enMora' })
+                      }
+                      className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                        isSelected('enMora')
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold opacity-90">En mora ⚠️</div>
+                      <div className="text-lg font-black">{data.enMora.length}</div>
+                      {data.totalMoraBs > 0 && (
+                        <div className="text-[9px] font-bold leading-tight mt-0.5 truncate">
+                          Bs. {data.totalMoraBs.toFixed(0)}
+                        </div>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Fila 2: Solo Mensualidad / Solo Tienda */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCampusSummaryFilter({ campus: key, status: 'soloMensualidad' })
+                      }
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                        isSelected('soloMensualidad')
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
+                      }`}
+                    >
+                      <span>Solo Mensualidad</span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
+                        {data.soloMensualidad.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCampusSummaryFilter({ campus: key, status: 'soloTienda' })
+                      }
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                        isSelected('soloTienda')
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-orange-50'
+                      }`}
+                    >
+                      <span>Solo Tienda</span>
+                      <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-black">
+                        {data.soloTienda.length}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Resultados del filtro seleccionado (ordenados de mayor deuda a menor deuda) */}
+          {campusSummaryFilter.campus && (
+            <div className="bg-slate-50 rounded-3xl p-4 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="font-black text-[#0f172a]">
+                  Mostrando:{' '}
+                  <span className="text-slate-600">
+                    {campusSummaryFilter.campus === 'retiro'
+                      ? 'Sede Parque El Retiro'
+                      : 'Sede La Casona'}{' '}
+                    &gt;{' '}
+                    {campusSummaryFilter.status === 'todos'
+                      ? 'Todos'
+                      : campusSummaryFilter.status === 'solventes'
+                      ? 'Solventes'
+                      : campusSummaryFilter.status === 'enMora'
+                      ? 'En mora'
+                      : campusSummaryFilter.status === 'soloMensualidad'
+                      ? 'Solo Mensualidad'
+                      : 'Solo Tienda'}{' '}
+                    (
+                    {
+                      campusStatusSummary[campusSummaryFilter.campus][
+                        campusSummaryFilter.status
+                      ].length
+                    }{' '}
+                    resultados)
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Orden: Mayor deuda
+                </span>
+              </div>
+
+              {campusStatusSummary[campusSummaryFilter.campus][
+                campusSummaryFilter.status
+              ].length === 0 ? (
+                <div className="text-center text-xs text-slate-5500 py-4 bg-white rounded-2xl border border-slate-200">
+                  No hay tenistas en esta categoría.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {campusStatusSummary[campusSummaryFilter.campus][
+                    campusSummaryFilter.status
+                  ].map((st) => (
+                    <div
+                      key={st.id}
+                      className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5 flex flex-col justify-between"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-black text-sm text-[#0f172a] leading-tight">
+                            {st.name}
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                            {st.campus || 'Parque El Retiro'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {st.pendingBs <= 0 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                              Solvente ✅
+                            </span>
+                          ) : (
+                            <>
+                              {st.pendingTuitionEur > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">
+                                  Debe Mensualidad (€{st.pendingTuitionEur.toFixed(0)})
+                                </span>
+                              )}
+                              {st.pendingStoreUsd > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
+                                  Debe Tienda (${st.pendingStoreUsd.toFixed(0)})
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        <div className="text-xs font-black">
+                          {st.pendingBs > 0 ? (
+                            <span className="text-rose-700">
+                              En mora ⚠️ • Total: Bs. {st.pendingBs.toFixed(2)}
+                            </span>
+                          ) : (
+                            <span className="text-emerald-700">Al día • Bs. 0.00</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {st.planType || 'Grupo de 4'} • {st.daysPerWeek || 2} días/sem
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const phone =
+                              st.dependencyType === 'Dependiente' && st.tutorPhone
+                                ? st.tutorPhone
+                                : st.phone;
+                            const msg =
+                              st.pendingBs > 0
+                                ? `Hola ${st.name}, te enviamos tu estado de cuenta GMC:\n- Mensualidad pendiente: €${st.pendingTuitionEur.toFixed(2)}\n- Tienda pendiente: $${st.pendingStoreUsd.toFixed(2)}\n*Total pendiente: Bs. ${st.pendingBs.toFixed(2)}*`
+                                : `Hola ${st.name}, ¡te confirmamos que tu cuenta en la Academia de Tenis GMC está al día! ✅🎾`;
+                            sendWhatsApp(msg, phone);
+                          }}
+                          className="py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-extrabold text-[11px] cursor-pointer"
+                        >
+                          WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudentDetail(st)}
+                          className="py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0f172a] font-extrabold text-[11px] cursor-pointer"
+                        >
+                          Ver Ficha
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
             {/* Filtro rápido por estado de pago */}
             <div className="flex flex-wrap items-center gap-2">
               {!isCoordinator && !isDirector &&
