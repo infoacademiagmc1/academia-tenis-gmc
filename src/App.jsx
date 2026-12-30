@@ -1131,6 +1131,47 @@ function AcademiaGMCApp() {
     setAbonoAmountInput('');
     syncToCloud({ students: nextStudents });
   };
+  const handleRegisterFamilyAbono = (members, rawAmount) => {
+    const amount = parseFloat(rawAmount);
+    if (!members || members.length === 0 || isNaN(amount) || amount <= 0) return;
+
+    let remaining = amount;
+    const updatesById = {};
+
+    members.forEach((m) => {
+      if (remaining <= 0) return;
+      const pending = getStudentPendingTuitionEur(m);
+      if (pending <= 0) return;
+
+      const applied = Math.min(pending, remaining);
+      const prevPaid = parseFloat(m.tuitionPaidAmountEur) || 0;
+      const totalTuition = getStudentTotalTuitionEur(m);
+      const newPaid = Math.min(totalTuition, prevPaid + applied);
+      const isNowFullyPaid = newPaid >= totalTuition;
+
+      updatesById[m.id] = {
+        tuitionPaidAmountEur: newPaid,
+        tuitionPaid: isNowFullyPaid,
+      };
+      remaining -= applied;
+    });
+
+    if (Object.keys(updatesById).length === 0) return;
+
+    const nextStudents = students.map((st) =>
+      updatesById[st.id] ? { ...st, ...updatesById[st.id] } : st
+    );
+
+    setStudents(nextStudents);
+    if (selectedStudentDetail && updatesById[selectedStudentDetail.id]) {
+      setSelectedStudentDetail({
+        ...selectedStudentDetail,
+        ...updatesById[selectedStudentDetail.id],
+      });
+    }
+    setAbonoAmountInput('');
+    syncToCloud({ students: nextStudents });
+  };
   // Construye los datos del recibo oficial GMC (Mensualidad y/o Tienda)
   const handleBuildReceiptData = (student, includeFamily = false) => {
     const targetMembers = includeFamily
@@ -4772,20 +4813,63 @@ function AcademiaGMCApp() {
                       Enviar estado de cuenta
                     </button>
                     {/* Comprobante Oficial GMC para Cuenta Familiar */}
-                    {familyMembers && familyMembers.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const data = handleBuildReceiptData(current, true);
-                          setReceiptData(data);
-                        }}
-                        className="w-full mt-1.5 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-[#0f172a] border border-amber-300 font-extrabold text-sm cursor-pointer"
-                      >
-                        Enviar recibo de pago (Cuenta familiar)
-                      </button>
-                    )}
-                    {/* Bloque chiquito para registrar un abono parcial a la mensualidad */}
-                    {!current.tuitionPaid && (
+{familyMembers && familyMembers.length > 1 && (
+  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+    <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
+      <span>Abono / Pago familiar</span>
+      <span>
+        Resta familia: €
+        {familyMembers
+          .reduce((acc, m) => acc + getStudentPendingTuitionEur(m), 0)
+          .toFixed(2)}
+      </span>
+    </div>
+    <div className="flex gap-1.5">
+      <input
+        type="number"
+        min="0"
+        step="0.01"
+        value={abonoAmountInput}
+        onChange={(e) => setAbonoAmountInput(e.target.value)}
+        placeholder="Monto € familiar"
+        className="flex-1 px-2 py-1.5 rounded-lg border border-amber-300 text-xs focus:outline-none"
+      />
+      <button
+        type="button"
+        onClick={() => handleRegisterFamilyAbono(familyMembers, abonoAmountInput)}
+        className="px-3 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 text-white font-extrabold text-xs"
+      >
+        Abonar
+      </button>
+    </div>
+    <button
+      type="button"
+      onClick={() => {
+        const totalPending = familyMembers.reduce(
+          (acc, m) => acc + getStudentPendingTuitionEur(m),
+          0
+        );
+        if (totalPending > 0) {
+          handleRegisterFamilyAbono(familyMembers, totalPending);
+        }
+      }}
+      className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs"
+    >
+      Pago completo familiar
+    </button>
+    <button
+      type="button"
+      onClick={() => {
+        const data = handleBuildReceiptData(current, true);
+        setReceiptData(data);
+      }}
+      className="w-full py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-[#0f172a] border border-amber-300 font-extrabold text-xs"
+    >
+      Enviar recibo de pago (Cuenta familiar)
+    </button>
+  </div>
+)}
+                    {!current.tuitionPaid && (!familyMembers || familyMembers.length <= 1) && (
                       <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
                           <span>Abonado: €{(parseFloat(current.tuitionPaidAmountEur) || 0).toFixed(2)}</span>
