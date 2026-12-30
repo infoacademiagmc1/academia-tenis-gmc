@@ -378,6 +378,8 @@ function AcademiaGMCApp() {
   const [receiptData, setReceiptData] = useState(null);
   const [campusSummaryFilter, setCampusSummaryFilter] = useState({ campus: null, status: 'todos' });
   const [showSecondPlanForm, setShowSecondPlanForm] = useState(false);
+  // Estado para el monto de abono parcial de mensualidad
+  const [abonoAmountInput, setAbonoAmountInput] = useState('');
   const [secondPlanForm, setSecondPlanForm] = useState({
     type: 'GYM GMC',
     planType: 'Grupo de 6',
@@ -1061,6 +1063,45 @@ function AcademiaGMCApp() {
     );
     setStoreOrders(nextOrders);
     syncToCloud({ storeOrders: nextOrders });
+  };
+  // Calcula el saldo pendiente de mensualidad restando los abonos registrados
+  const getStudentPendingTuitionEur = (st) => {
+    if (st.tuitionPaid) return 0;
+    const total = getStudentTotalTuitionEur(st);
+    const paid = parseFloat(st.tuitionPaidAmountEur) || 0;
+    return Math.max(0, total - paid);
+  };
+
+  // Registra un abono parcial a la mensualidad del alumno
+  const handleRegisterAbono = (student, rawAmount) => {
+    const amount = parseFloat(rawAmount);
+    if (!amount || amount <= 0) return;
+
+    const totalTuition = getStudentTotalTuitionEur(student);
+    const prevPaid = parseFloat(student.tuitionPaidAmountEur) || 0;
+    const newPaid = Math.min(totalTuition, prevPaid + amount);
+    const isNowFullyPaid = newPaid >= totalTuition;
+
+    const nextStudents = students.map((st) =>
+      st.id === student.id
+        ? {
+            ...st,
+            tuitionPaidAmountEur: newPaid,
+            tuitionPaid: isNowFullyPaid
+          }
+        : st
+    );
+
+    setStudents(nextStudents);
+    if (selectedStudentDetail && selectedStudentDetail.id === student.id) {
+      setSelectedStudentDetail({
+        ...selectedStudentDetail,
+        tuitionPaidAmountEur: newPaid,
+        tuitionPaid: isNowFullyPaid
+      });
+    }
+    setAbonoAmountInput('');
+    syncToCloud({ students: nextStudents });
   };
   // Construye los datos del recibo oficial GMC (Mensualidad y/o Tienda)
   const handleBuildReceiptData = (student, includeFamily = false) => {
@@ -4667,6 +4708,35 @@ function AcademiaGMCApp() {
                     >
                       Enviar estado de cuenta
                     </button>
+                    {/* Bloque chiquito para registrar un abono parcial a la mensualidad */}
+                    {!current.tuitionPaid && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                          <span>Abonado: €{(parseFloat(current.tuitionPaidAmountEur) || 0).toFixed(2)}</span>
+                          <span className="text-amber-700">
+                            Resta: €{getStudentPendingTuitionEur(current).toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={abonoAmountInput}
+                            onChange={(e) => setAbonoAmountInput(e.target.value)}
+                            placeholder="Monto € a abonar"
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#fbbf24]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRegisterAbono(current, abonoAmountInput)}
+                            className="px-3 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 text-white font-extrabold text-xs cursor-pointer"
+                          >
+                            Abonar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {/* Comprobante Oficial GMC (Opción 2: WhatsApp + Modal PDF/Imprimible) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                       <button
