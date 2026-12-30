@@ -2524,23 +2524,9 @@ function AcademiaGMCApp() {
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const phone =
-                              st.dependencyType === 'Dependiente' && st.tutorPhone
-                                ? st.tutorPhone
-                                : st.phone;
-                            const msg =
-                              st.pendingBs > 0
-                                ? `Hola ${st.name}, te enviamos tu estado de cuenta GMC:\n- Mensualidad pendiente: €${st.pendingTuitionEur.toFixed(2)}\n- Tienda pendiente: $${st.pendingStoreUsd.toFixed(2)}\n*Total pendiente: Bs. ${st.pendingBs.toFixed(2)}*`
-                                : `Hola ${st.name}, ¡te confirmamos que tu cuenta en la Academia de Tenis GMC está al día! ✅🎾`;
-                            sendWhatsApp(msg, phone);
-                          }}
-                          className="py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-extrabold text-[11px] cursor-pointer"
-                        >
-                          WhatsApp
-                        </button>
+                          
+                             
+                        
                         <button
                           type="button"
                           onClick={() => setSelectedStudentDetail(st)}
