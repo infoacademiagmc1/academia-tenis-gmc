@@ -4665,7 +4665,7 @@ function AcademiaGMCApp() {
                       }}
                       className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
                     >
-                      Enviar por WhatsApp
+                      Enviar estado de cuenta
                     </button>
                     {/* Comprobante Oficial GMC (Opción 2: WhatsApp + Modal PDF/Imprimible) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -4789,7 +4789,7 @@ function AcademiaGMCApp() {
                           }}
                           className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
                         >
-                          Enviar Estado Familiar por WhatsApp
+                          Enviar Estado de cuenta Familiar 
                         </button>
                       </div>
                     );
